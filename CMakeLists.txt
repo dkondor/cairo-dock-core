@@ -273,41 +273,6 @@ if (enable-gtk-layer-shell)
 	endif()
 endif()
 
-########### desktop manager ###############
-
-if (enable-desktop-manager)
-	find_program (GS_COMMAND gnome-session)
-	if (GS_COMMAND)
-		# note: --debug is needed as older versions would redirect output to the system log, see:
-		# https://gitlab.gnome.org/GNOME/gnome-session/-/issues/64
-		execute_process (COMMAND ${GS_COMMAND} --version --debug OUTPUT_VARIABLE GS_VERSION OUTPUT_STRIP_TRAILING_WHITESPACE)
-		# output format: /usr/libexec/gnome-session-binary 46.0 -- we need the last component
-		STRING (REGEX MATCH "[0-9.]+$" GS_VERSION ${GS_VERSION}) # keep only the version number
-		if ("${GS_VERSION}" VERSION_GREATER_EQUAL "50.0")
-			message(FATAL_ERROR "Desktop session only works with gnome-session versions < 50!")
-		endif ()
-		if (NOT DEFINED gnome-session-use-systemd)
-			set (gnome-session-use-systemd FALSE)
-			if ("${GS_VERSION}" VERSION_GREATER_EQUAL "49.0")
-				set (gnome-session-use-systemd TRUE)
-			endif ()
-		endif ()
-	else ()
-		message(FATAL_ERROR "Cannot find 'gnome-session' (required for the desktop sessions)")
-	endif ()
-	
-	if (gnome-session-use-systemd)
-		if (NOT DEFINED enable-systemd-service)
-			set (enable-systemd-service TRUE)
-		else ()
-			if (NOT enable-systemd-service)
-				message(FATAL_ERROR "Desktop session for gnome-session >= 49 requires systemd!")
-			endif ()
-		endif()
-		set (DESKTOP_EXTRA_VAR "X-GNOME-HiddenUnderSystemd=true")
-	endif ()
-endif ()
-
 # systemd service
 if (NOT DEFINED enable-systemd-service)
 	# detect if system is running systemd
@@ -401,16 +366,6 @@ if (WAYLAND_FOUND)
 	MESSAGE (STATUS " * w/ Wayfire shortkeys: ${with_wayfire_shotkeys}")
 endif()
 MESSAGE (STATUS " * With gtk-layer-shell: ${with_gtk_layer_shell}")
-if (enable-desktop-manager)
-	if (gnome-session-use-systemd)
-		set (with_cd_session "yes (new gnome-session, purely systemd-based)")
-	else ()
-		set (with_cd_session "yes (old gnome-session, using components)")
-	endif ()
-else()
-	set (with_cd_session "no (use '-Denable-desktop-manager=True' to enable it)")
-endif()
-MESSAGE (STATUS " * Cairo-dock session  : ${with_cd_session}")
 MESSAGE (STATUS " * Systemd service unit: ${with_systemd_service}")
 MESSAGE (STATUS " * Themes directory    : ${CAIRO_DOCK_DISTANT_THEMES_DIR} (on the server)")
 MESSAGE (STATUS)
