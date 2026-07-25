@@ -56,29 +56,12 @@
 #include "cairo-dock-keybinder.h"
 #include "cairo-dock-X-utilities.h"
 #include "cairo-dock-task.h"
-#include "cairo-dock-opengl-priv.h"
-#include "cairo-dock-glx.h"
-#include "cairo-dock-egl.h"
 #define _MANAGER_DEF_
 #include "cairo-dock-X-manager.h"
 
 // public (manager, config, data)
 GldiManager myXMgr;
 GldiObjectManager myXObjectMgr;
-
-gboolean g_bX11UseEgl = FALSE;
-static gboolean _prefer_egl (void)
-{
-	#ifndef HAVE_EGL
-		return FALSE;
-	#endif
-	#ifndef HAVE_GLX
-		return TRUE;
-	#endif
-	// the command line option only makes sense if we have compiled both EGL and GLX support
-	return g_bX11UseEgl;
-}
-
 
 // dependencies
 extern GldiContainer *g_pPrimaryContainer;
@@ -1103,7 +1086,7 @@ static gboolean _get_thumbnail_surface_idle (gpointer user_data)
 	else
 	{
 		CairoDockImageBuffer image = {0};
-		
+		/* TODO: OpenGL thumbnails
 		if (pData->bPreferOpenGL && xactor->iHeightOrig > 0 && xactor->iWidthOrig > 0)
 		{
 			image.iTexture = gldi_gl_texture_from_pixmap (xactor->Xid, xactor->iBackingPixmap);
@@ -1113,7 +1096,7 @@ static gboolean _get_thumbnail_surface_idle (gpointer user_data)
 				image.iTexHeight = xactor->iHeightOrig;
 			}
 		}
-		
+		*/
 		if (!image.iTexture)
 		{
 			// cairo surface requested or OpenGL did not work
@@ -1885,9 +1868,6 @@ static void init (void)
 	cmb.dock_check_if_mouse_inside_linear = _dock_check_if_mouse_inside_linear;
 	cmb.adjust_aimed_point = _adjust_aimed_point;
 	gldi_container_manager_register_backend (&cmb);
-	
-	if (_prefer_egl ()) gldi_register_egl_backend ();
-	else gldi_register_glx_backend ();
 	
 	gldi_object_register_notification (&myAppliIconObjectMgr,
 		NOTIFICATION_TASKBAR_PAR_CHANGED,

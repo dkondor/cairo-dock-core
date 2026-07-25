@@ -54,7 +54,6 @@
 #include "wayland-xdg-output-client-protocol.h"
 #endif
 #include "cairo-dock-wayland-hotspots.h"
-#include "cairo-dock-egl.h"
 #define _MANAGER_DEF_
 #include "cairo-dock-wayland-manager-priv.h"
 
@@ -69,7 +68,6 @@ GldiManager myWaylandMgr;
 
 // dependencies
 extern GldiContainer *g_pPrimaryContainer;
-extern gboolean g_bUseOpenGL;
 
 // private
 static struct wl_display *s_pDisplay = NULL;
@@ -746,7 +744,6 @@ static void init (void)
 	cmb.dock_handle_leave = _dock_handle_leave;
 	cmb.dock_handle_enter = _dock_handle_enter;
 	gldi_container_manager_register_backend (&cmb);
-	gldi_register_egl_backend ();
 }
 
 void gldi_register_wayland_manager (void)
