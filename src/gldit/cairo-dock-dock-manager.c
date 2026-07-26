@@ -1244,12 +1244,13 @@ static void _show_dock_at_mouse (CairoDock *pDock, G_GNUC_UNUSED gpointer data)
 			
 			// show the dock
 			gtk_widget_show (pDock->container.pWidget);
+/** TODO -- position the dock with X11 calls !!
 			gdk_window_move_resize (gldi_container_get_gdk_window (CAIRO_CONTAINER (pDock)),
 				(pDock->container.bIsHorizontal ? iNewPositionX : iNewPositionY),
 				(pDock->container.bIsHorizontal ? iNewPositionY : iNewPositionX),
 				(pDock->container.bIsHorizontal ? pDock->iMaxDockWidth : pDock->iMaxDockHeight),
 				(pDock->container.bIsHorizontal ? pDock->iMaxDockHeight : pDock->iMaxDockWidth)
-			); // works better than gtk_window_move()
+			); */
 		}
 		else gtk_widget_show (pDock->container.pWidget); // usual position
 		
@@ -1866,7 +1867,7 @@ static void _load_custom_widget (GKeyFile *pKeyFile, GSList *pWidgetList)
 	else if (iCurrent >= 0) gtk_combo_box_set_active (GTK_COMBO_BOX (pOneWidget), iCurrent); // screen set and found
 	// note: if there is no setting, the combo box will be blank, since we don't have access to which screen the dock is actually on
 	
-	gtk_box_pack_end (GTK_BOX (pGroupKeyWidget->pKeyBox), pOneWidget, FALSE, FALSE, 0);
+	// gtk_box_append (GTK_BOX (pGroupKeyWidget->pKeyBox), pOneWidget);
 }
 
 static void _save_custom_widget (GKeyFile *pKeyFile, GSList *pWidgetList)

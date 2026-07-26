@@ -571,9 +571,9 @@ gboolean cairo_dock_begin_draw_image_buffer_opengl (CairoDockImageBuffer *pImage
 	else
 		return FALSE;
 	
-	gint scale = 1;
-	GdkWindow *gdkwindow = pContainer ? gldi_container_get_gdk_window (pContainer) : NULL;
-	if (gdkwindow) scale = gdk_window_get_scale_factor (gdkwindow);
+	gint scale = 1; //!! TODO: use fractional scale
+	GdkSurface* gdkwindow = gldi_container_get_gdk_window (pContainer ? pContainer : g_pPrimaryContainer);
+	if (gdkwindow) scale = gdk_surface_get_scale_factor (gdkwindow);
 	else
 	{
 		gboolean bDockScale = FALSE;
@@ -590,7 +590,7 @@ gboolean cairo_dock_begin_draw_image_buffer_opengl (CairoDockImageBuffer *pImage
 		if (!bDockScale)
 		{
 			if (g_pPrimaryContainer) gdkwindow = gldi_container_get_gdk_window (g_pPrimaryContainer);
-			if (gdkwindow) scale = gdk_window_get_scale_factor (gdkwindow);
+			if (gdkwindow) scale = gdk_surface_get_scale_factor (gdkwindow);
 			else
 			{
 				// no container yet, or the container is not on a monitor, try to guess
