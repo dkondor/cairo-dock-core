@@ -90,8 +90,8 @@ static void _render_icon_thumbnail (Icon *icon);
 static int _get_icon_render_scale (Icon *icon)
 {
 	GldiContainer *pContainer = cairo_dock_get_icon_container (icon);
-	GdkWindow *gdkwindow = pContainer ? gldi_container_get_gdk_window (pContainer) : NULL;
-	if (gdkwindow) return gdk_window_get_scale_factor (gdkwindow);
+	GdkSurface *gdkwindow = pContainer ? gldi_container_get_gdk_window (pContainer) : NULL;
+	if (gdkwindow) return gdk_surface_get_scale_factor (gdkwindow);
 	else
 	{
 		if (pContainer && CAIRO_DOCK_IS_DOCK (pContainer))
@@ -101,7 +101,7 @@ static int _get_icon_render_scale (Icon *icon)
 		}
 		
 		if (g_pPrimaryContainer) gdkwindow = gldi_container_get_gdk_window (g_pPrimaryContainer);
-		if (gdkwindow) return gdk_window_get_scale_factor (gdkwindow);
+		if (gdkwindow) return gdk_surface_get_scale_factor (gdkwindow);
 	}
 	return 1;
 }

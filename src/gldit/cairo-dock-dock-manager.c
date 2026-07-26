@@ -1244,12 +1244,13 @@ static void _show_dock_at_mouse (CairoDock *pDock, G_GNUC_UNUSED gpointer data)
 			
 			// show the dock
 			gtk_widget_show (pDock->container.pWidget);
+/** TODO -- position the dock with X11 calls !!
 			gdk_window_move_resize (gldi_container_get_gdk_window (CAIRO_CONTAINER (pDock)),
 				(pDock->container.bIsHorizontal ? iNewPositionX : iNewPositionY),
 				(pDock->container.bIsHorizontal ? iNewPositionY : iNewPositionX),
 				(pDock->container.bIsHorizontal ? pDock->iMaxDockWidth : pDock->iMaxDockHeight),
 				(pDock->container.bIsHorizontal ? pDock->iMaxDockHeight : pDock->iMaxDockWidth)
-			); // works better than gtk_window_move()
+			); */
 		}
 		else gtk_widget_show (pDock->container.pWidget); // usual position
 		
@@ -1730,7 +1731,7 @@ static void _load_custom_widget (GKeyFile *pKeyFile, GSList *pWidgetList)
 		}
 	}
 	
-	CairoDockGroupKeyWidget *pGroupKeyWidget = cairo_dock_gui_find_group_key_widget_in_list (pWidgetList, cGroup, "num_screen");
+	CairoDockGroupKeyWidget *pGroupKeyWidget = NULL; // cairo_dock_gui_find_group_key_widget_in_list (pWidgetList, cGroup, "num_screen");
 	if (!pGroupKeyWidget)
 	{
 		/** TODO: is this actually a problem? Happens normally when loading the "Docks" page
@@ -1866,7 +1867,7 @@ static void _load_custom_widget (GKeyFile *pKeyFile, GSList *pWidgetList)
 	else if (iCurrent >= 0) gtk_combo_box_set_active (GTK_COMBO_BOX (pOneWidget), iCurrent); // screen set and found
 	// note: if there is no setting, the combo box will be blank, since we don't have access to which screen the dock is actually on
 	
-	gtk_box_pack_end (GTK_BOX (pGroupKeyWidget->pKeyBox), pOneWidget, FALSE, FALSE, 0);
+	// gtk_box_append (GTK_BOX (pGroupKeyWidget->pKeyBox), pOneWidget);
 }
 
 static void _save_custom_widget (GKeyFile *pKeyFile, GSList *pWidgetList)
@@ -1882,14 +1883,14 @@ static void _save_custom_widget (GKeyFile *pKeyFile, GSList *pWidgetList)
 		}
 	}
 	
-	CairoDockGroupKeyWidget *pGroupKeyWidget = cairo_dock_gui_find_group_key_widget_in_list (pWidgetList, cGroup, "num_screen");
+	CairoDockGroupKeyWidget *pGroupKeyWidget = NULL; // cairo_dock_gui_find_group_key_widget_in_list (pWidgetList, cGroup, "num_screen");
 	if (!pGroupKeyWidget)
 	{
 		cd_warning ("Widget not found!");
 		return;
 	}
 	
-	GList *l = gtk_container_get_children (GTK_CONTAINER (pGroupKeyWidget->pKeyBox));
+	GList *l = NULL; /// gtk_container_get_children (GTK_CONTAINER (pGroupKeyWidget->pKeyBox));
 	GList *l2 = l ? g_list_last (l) : NULL;
 	GtkWidget *pCombo = (l2 && l2->data) ? (GtkWidget*)l2->data : NULL;
 	if (l) g_list_free (l);
@@ -2274,22 +2275,24 @@ static void init_object (GldiObject *obj, gpointer attr)
 		CairoDock *pParentDock = dattr->pParentDock;
 		if (pParentDock == NULL)
 			pParentDock = g_pMainDock;
-		gtk_window_set_transient_for (GTK_WINDOW (pDock->container.pWidget), GTK_WINDOW (pParentDock->container.pWidget));
+		gtk_widget_set_parent (pDock->container.pWidget, pParentDock->container.pWidget);
+		// set as not modal, otherwise, it will grab all input, including motion events
+		gtk_popover_set_autohide (GTK_POPOVER (pDock->container.pWidget), FALSE);
 		// need to set now, so that gldi_dock_init_internals () will not try to show this dock
 		pDock->iRefCount = 1;
 		// set it to improve the loading of icon images
 		pDock->iScaleFactor = pParentDock->iScaleFactor;
 	}
-	{
-		gchar *cNamespace = (! dattr->bSubDock) ? g_strdup_printf ("cairo-dock-%s", dattr->cDockName) : NULL;
+	else { // only need to init layer-shell for main docks
+		gchar *cNamespace = g_strdup_printf ("cairo-dock-%s", dattr->cDockName);
 		gldi_container_init_layer (&(pDock->container), cNamespace);
 		g_free (cNamespace);
 	}
 	
 	//\__________________ init internals
 	gldi_dock_init_internals (pDock);
-	if (s_bKeepAbove)
-		gtk_window_set_keep_above (GTK_WINDOW (pDock->container.pWidget), s_bKeepAbove);
+	// if (s_bKeepAbove)
+	// 	gtk_window_set_keep_above (GTK_WINDOW (pDock->container.pWidget), s_bKeepAbove);
 	
 	//\__________________ initialize its parameters (it's a root dock by default)
 	pDock->cDockName = g_strdup (dattr->cDockName);
