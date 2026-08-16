@@ -50,8 +50,6 @@ struct _GldiDesktopManagerBackend {
 	void (*grab_shortkey) (GldiShortkey *pBinding, gboolean grab, CairoDockGrabKeyResult cb, gpointer user_data); // note: cb will only be called if grab == TRUE
 	void (*add_workspace) (void); // gldi_desktop_add_workspace ()
 	void (*remove_last_workspace) (void); // gldi_desktop_remove_last_workspace ()
-	gchar* (*get_monitor_description) (GdkMonitor *pMonitor);
-	const gchar* (*get_monitor_name) (GdkMonitor *pMonitor);
 	};
 typedef struct _GldiDesktopManagerBackend GldiDesktopManagerBackend;
 
