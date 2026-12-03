@@ -1083,7 +1083,7 @@ int main (int argc, char** argv)
 	//!! TODO: properly close all main docks !!
 	// gtk_main ();
 	
-	cairo_dock_close_gui (); // in case it is open
+	// cairo_dock_close_gui (); // in case it is open
 	
 	signal (SIGSEGV, NULL);  // Segmentation violation
 	signal (SIGBUS, NULL);
