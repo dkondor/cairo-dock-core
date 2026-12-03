@@ -1731,7 +1731,7 @@ static void _load_custom_widget (GKeyFile *pKeyFile, GSList *pWidgetList)
 		}
 	}
 	
-	CairoDockGroupKeyWidget *pGroupKeyWidget = cairo_dock_gui_find_group_key_widget_in_list (pWidgetList, cGroup, "num_screen");
+	CairoDockGroupKeyWidget *pGroupKeyWidget = NULL; // cairo_dock_gui_find_group_key_widget_in_list (pWidgetList, cGroup, "num_screen");
 	if (!pGroupKeyWidget)
 	{
 		/** TODO: is this actually a problem? Happens normally when loading the "Docks" page
@@ -1883,7 +1883,7 @@ static void _save_custom_widget (GKeyFile *pKeyFile, GSList *pWidgetList)
 		}
 	}
 	
-	CairoDockGroupKeyWidget *pGroupKeyWidget = cairo_dock_gui_find_group_key_widget_in_list (pWidgetList, cGroup, "num_screen");
+	CairoDockGroupKeyWidget *pGroupKeyWidget = NULL; // cairo_dock_gui_find_group_key_widget_in_list (pWidgetList, cGroup, "num_screen");
 	if (!pGroupKeyWidget)
 	{
 		cd_warning ("Widget not found!");
