@@ -664,8 +664,8 @@ void cairo_dock_end_draw_image_buffer_opengl (CairoDockImageBuffer *pImage, Gldi
 	if (bResetView && pContainer)
 	{
 		// have to reset the container's view, since we messed it up
-		if (pContainer->bPerspectiveView) gldi_gl_container_set_perspective_view (pContainer);
-		else gldi_gl_container_set_ortho_view (pContainer);
+		/* if (pContainer->bPerspectiveView) gldi_gl_container_set_perspective_view (pContainer);
+		else*/ gldi_gl_container_set_ortho_view (pContainer);
 	}
 }
 

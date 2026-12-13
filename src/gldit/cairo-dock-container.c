@@ -699,8 +699,16 @@ static void init_object (GldiObject *obj, gpointer attr)
 	pContainer->iWidth = 1;
 	pContainer->iHeight = 1;
 	
-	if (g_bUseOpenGL && ! cattr->bNoOpengl) //!! TODO: add a GtkGLArea !!
+	if (g_bUseOpenGL && ! cattr->bNoOpengl && ! cattr->bIsPopup)
+	{
+		GtkWidget *gl_area = gtk_gl_area_new ();
+		gtk_gl_area_set_allowed_apis (GTK_GL_AREA (gl_area), GDK_GL_API_GLES);
+		gtk_widget_set_hexpand (gl_area, TRUE);
+		gtk_widget_set_vexpand (gl_area, TRUE);
+		gtk_window_set_child (GTK_WINDOW (pWindow), gl_area);
+		pContainer->pGLArea = gl_area;
 		pContainer->iAnimationDeltaT = myContainersParam.iGLAnimationDeltaT;
+	}
 	else
 		pContainer->iAnimationDeltaT = myContainersParam.iCairoAnimationDeltaT;
 	if (pContainer->iAnimationDeltaT == 0)
