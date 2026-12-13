@@ -35,6 +35,18 @@ G_BEGIN_DECLS
 *@file cairo-dock-draw-opengl.h This class provides some useful functions to draw with OpenGL.
 */
 
+
+gboolean gldi_gl_init_drawing ();
+
+void gldi_gl_deactivate_drawing (void);
+
+void gldi_gl_render_texture (GLuint iTexture, int x, int y, int w, int h, int vp_w, int vp_h, float alpha);
+
+void gldi_gl_draw_rectangle (int x, int y, int w, int h, int vp_w, int vp_h, int r, int lw, GldiColor *pFillColor, GldiColor *pLineColor);
+
+/*************************************************************************************/
+
+
 void cairo_dock_set_icon_scale (Icon *pIcon, GldiContainer *pContainer, double fZoomFactor);
 
 void cairo_dock_set_container_orientation_opengl (GldiContainer *pContainer);

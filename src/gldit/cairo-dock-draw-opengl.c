@@ -52,6 +52,258 @@ extern CairoDockGLConfig g_openglConfig;
 extern gboolean g_bEasterEggs;
 
 
+
+static const GLfloat s_vertex_coords[] = {
+  1.f,  1.f, 0.f, 1.f,
+  1.f, -1.f, 0.f, 1.f,
+ -1.f, -1.f, 0.f, 1.f,
+ -1.f,  1.f, 0.f, 1.f,
+};
+
+
+static GLuint s_rect_program = 0;
+static GLuint s_attrib_r;
+static GLuint s_vp_r;
+static GLuint s_sq_r;
+static GLuint s_fill_color_r;
+static GLuint s_line_color_r;
+static GLuint s_lw_r;
+static GLuint s_rr_r;
+
+static GLuint s_tex_program = 0;
+static GLuint s_attrib_t;
+static GLuint s_vp_t;
+static GLuint s_sq_t;
+static GLuint s_alpha_t;
+static GLuint s_tex_loc;
+
+static GLuint s_vertex_buffer = 0;
+
+gboolean gldi_gl_init_drawing ()
+{
+	cd_return_val_if_fail (s_rect_program == 0, TRUE); // already initialized 
+	
+	cd_return_val_if_fail (gldi_gl_offscreen_context_make_current (), FALSE);
+	
+	s_rect_program = gldi_gl_create_program_from_files (GLDI_SHARE_DATA_DIR"/shaders/base_vert.glsl", GLDI_SHARE_DATA_DIR"/shaders/rect_frag.glsl");
+	if (!s_rect_program) return FALSE; // warning already shown
+	
+	s_tex_program = gldi_gl_create_program_from_files (GLDI_SHARE_DATA_DIR"/shaders/base_vert.glsl", GLDI_SHARE_DATA_DIR"/shaders/base_frag.glsl");
+	if (!s_tex_program)
+	{
+		glDeleteProgram (s_rect_program);
+		s_rect_program = 0;
+		return FALSE; // warning already shown
+	}
+	
+	s_vp_r = glGetUniformLocation (s_rect_program, "vp");
+	s_sq_r = glGetUniformLocation (s_rect_program, "square");
+	s_lw_r = glGetUniformLocation (s_rect_program, "border");
+	s_fill_color_r = glGetUniformLocation (s_rect_program, "fill_color");
+	s_line_color_r = glGetUniformLocation (s_rect_program, "line_color");
+	s_rr_r = glGetUniformLocation (s_rect_program, "r");
+	s_attrib_r = glGetAttribLocation (s_rect_program, "position");
+	
+	s_vp_t = glGetUniformLocation (s_tex_program, "vp");
+	s_sq_t = glGetUniformLocation (s_tex_program, "square");
+	s_alpha_t = glGetUniformLocation (s_tex_program, "aa");
+	s_tex_loc = glGetUniformLocation (s_tex_program, "tex");
+	s_attrib_t = glGetAttribLocation (s_tex_program, "position");
+	
+	glGenBuffers (1, &s_vertex_buffer);
+	glBindBuffer (GL_ARRAY_BUFFER, s_vertex_buffer);
+	glBufferData (GL_ARRAY_BUFFER, sizeof (s_vertex_coords), s_vertex_coords, GL_STATIC_DRAW);
+	glBindBuffer (GL_ARRAY_BUFFER, 0);
+
+	return TRUE;
+}
+
+void gldi_gl_deactivate_drawing ()
+{
+	cd_return_val_if_fail (s_rect_program != 0, TRUE); // already deactivated or not initialized
+	
+	cd_return_val_if_fail (gldi_gl_offscreen_context_make_current (), FALSE);
+	
+	glDeleteProgram (s_rect_program);
+	glDeleteProgram (s_tex_program);
+	glDeleteBuffers (1, &s_vertex_buffer);
+	
+	s_rect_program = 0;
+	s_tex_program = 0;
+	s_vertex_buffer = 0;
+}
+
+
+static GLuint _create_texture_from_raw_data (const guchar *pTextureRaw, int iWidth, int iHeight, GLuint iTexture)
+{
+	if (!gldi_gl_offscreen_context_make_current ()) return 0; // to ensure we have a valid OpenGL context
+	
+	if (!iTexture) glGenTextures(1, &iTexture);
+	if (!iTexture) return 0;
+	
+	glBindTexture(GL_TEXTURE_2D, iTexture);
+	glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+	glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+	glTexImage2D (GL_TEXTURE_2D, 0, GL_RGBA, iWidth, iHeight, 0, GL_RGBA, GL_UNSIGNED_BYTE, pTextureRaw);
+	glBindTexture (GL_TEXTURE_2D, 0);
+	
+	return iTexture;
+}
+
+static GLuint _create_texture_from_surface (cairo_surface_t *pImageSurface, int *pWidth, int *pHeight, GLuint iTexture)
+{
+	const int w = cairo_image_surface_get_width (pImageSurface);
+	const int h = cairo_image_surface_get_height (pImageSurface);
+	const size_t s = cairo_image_surface_get_stride (pImageSurface);
+	guchar *data = cairo_image_surface_get_data (pImageSurface);
+	//g_print ("%s (%dx%d)\n", __func__, w, h);
+	
+	// copy and sizzle
+	size_t len = 4UL * w * h;
+	guchar *pRawData = g_new (guchar, len);
+	size_t i, j;
+	for (i = 0; i < (size_t)h; i++) for (j = 0; j < (size_t)w; j++)
+	{
+		size_t b1 = i * s + j * 4UL;
+		size_t b2 = (i * w + j) * 4UL;
+		pRawData[b2]     = data[b1 + 2];
+		pRawData[b2 + 1] = data[b1 + 1];
+		pRawData[b2 + 2] = data[b1];
+		pRawData[b2 + 3] = data[b1 + 3];
+	}
+	
+	GLuint ret = _create_texture_from_raw_data (pRawData, w, h, iTexture);
+	
+	g_free (pRawData);
+	if (pWidth) *pWidth = ret ? w : 0;
+	if (pHeight) *pHeight = ret ? h : 0;
+	return ret;
+}
+
+GLuint cairo_dock_create_texture_from_surface_full (cairo_surface_t *pImageSurface, int *pWidth, int *pHeight)
+{
+	if (! g_bUseOpenGL || pImageSurface == NULL)
+		return 0;
+	
+	return _create_texture_from_surface (pImageSurface, pWidth, pHeight, 0);
+}
+
+GLuint cairo_dock_create_texture_from_surface (cairo_surface_t *pImageSurface) {
+	return cairo_dock_create_texture_from_surface_full (pImageSurface, NULL, NULL);
+}
+
+GLuint cairo_dock_create_texture_from_raw_data (const guchar *pTextureRaw, int iWidth, int iHeight)
+{
+	return _create_texture_from_raw_data (pTextureRaw, iWidth, iHeight, 0);
+}
+
+GLuint cairo_dock_create_texture_from_image_full (const gchar *cImageFile, double *fImageWidth, double *fImageHeight)
+{
+	cd_return_val_if_fail (gtk_widget_get_realized (g_pPrimaryContainer->pWidget), 0);
+	double fWidth=0, fHeight=0;
+	if (cImageFile == NULL)
+		return 0;
+	gchar *cImagePath;
+	if (*cImageFile == '/')
+		cImagePath = (gchar *)cImageFile;
+	else
+		cImagePath = cairo_dock_search_image_s_path (cImageFile);
+	
+	cairo_surface_t *pSurface = cairo_dock_create_surface_from_image (cImagePath,
+		1.,
+		0., 0.,
+		CAIRO_DOCK_KEEP_RATIO,
+		&fWidth,
+		&fHeight,
+		NULL, NULL);
+	//cd_debug ("texture genere (%x, %.2fx%.2f)", pSurface, fWidth, fHeight);
+	
+	if (fImageWidth != NULL)
+		*fImageWidth = fWidth;
+	if (fImageHeight != NULL)
+		*fImageHeight = fHeight;
+	GLuint iTexture = cairo_dock_create_texture_from_surface (pSurface);
+	cairo_surface_destroy (pSurface);
+	if (cImagePath != cImageFile)
+		g_free (cImagePath);
+	return iTexture;
+}
+
+void cairo_dock_update_icon_texture (Icon *pIcon)
+{
+	if (pIcon != NULL && pIcon->image.pSurface != NULL)
+	{
+		GLuint ret = _create_texture_from_surface (pIcon->image.pSurface,
+			&pIcon->image.iTexWidth, &pIcon->image.iTexHeight, pIcon->image.iTexture);
+		
+		if (pIcon->image.iTexture && !ret)
+		{
+			// clear the old, now outdated texture
+			glDeleteTextures (1, &pIcon->image.iTexture);
+			pIcon->image.iTexture = 0;
+			pIcon->image.iTexWidth = 0;
+			pIcon->image.iTexHeight = 0;
+		}
+		else if (!pIcon->image.iTexture) pIcon->image.iTexture = ret;
+	}
+}
+
+void gldi_gl_render_texture (GLuint iTexture, int x, int y, int w, int h, int vp_w, int vp_h, float alpha)
+{
+	if (! (vp_w > 0 && vp_h > 0)) return;	
+	glUseProgram (s_tex_program);
+	
+	glUniform4f (s_sq_t, x, y, w, h);
+	glUniform2f (s_vp_t, vp_w, vp_h);
+	glUniform1f (s_alpha_t, alpha);
+	glUniform1i (s_tex_loc, 0);
+	glActiveTexture (GL_TEXTURE0);
+	glBindTexture (GL_TEXTURE_2D, iTexture);
+	glEnable (GL_BLEND);
+	glBlendFunc (GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+
+	glBindBuffer (GL_ARRAY_BUFFER, s_vertex_buffer);
+	glEnableVertexAttribArray (s_attrib_t);
+	glVertexAttribPointer (s_attrib_t, 4, GL_FLOAT, GL_FALSE, 0, 0);
+
+	glDrawArrays (GL_TRIANGLE_FAN, 0, 4);
+
+	glDisableVertexAttribArray (s_attrib_t);
+	glBindBuffer (GL_ARRAY_BUFFER, 0);
+	glUseProgram (0);
+}
+
+void gldi_gl_draw_rectangle (int x, int y, int w, int h, int vp_w, int vp_h, int r, int lw, GldiColor *pFillColor, GldiColor *pLineColor)
+{
+	if (! (vp_w > 0 && vp_h > 0)) return;	
+	glUseProgram (s_rect_program);
+	
+	glUniform4f (s_sq_r, x, y, w, h);
+	glUniform2f (s_vp_r, vp_w, vp_h);
+	glUniform1f (s_lw_r, lw);
+	glUniform1f (s_rr_r, r),
+	 
+	glUniform4f (s_fill_color_r, pFillColor->rgba.red, pFillColor->rgba.green, pFillColor->rgba.blue, pFillColor->rgba.alpha);
+	glUniform4f (s_line_color_r, pLineColor->rgba.red, pLineColor->rgba.green, pLineColor->rgba.blue, pLineColor->rgba.alpha);
+	
+	glEnable (GL_BLEND);
+	glBlendFunc (GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+	
+	glBindBuffer (GL_ARRAY_BUFFER, s_vertex_buffer);
+	glEnableVertexAttribArray (s_attrib_r);
+	glVertexAttribPointer (s_attrib_r, 4, GL_FLOAT, GL_FALSE, 0, 0);
+	
+	glDrawArrays (GL_TRIANGLE_FAN, 0, 4);
+
+	glDisableVertexAttribArray (s_attrib_r);
+	glBindBuffer (GL_ARRAY_BUFFER, 0);
+	glUseProgram (0);
+}
+
+
+
+/**********************************************************************/
+
 void cairo_dock_set_icon_scale (Icon *pIcon, GldiContainer *pContainer, double fZoomFactor)
 {
 	double fSizeX, fSizeY;
@@ -304,20 +556,26 @@ void cairo_dock_translate_on_icon_opengl (Icon *icon, GldiContainer *pContainer,
 		glTranslatef ( (fY + icon->fHeight * icon->fScale * (1 - icon->fGlideScale/2)),  (fX), - icon->fHeight * fMaxScale);
 }
 
+
+/*********/
 void cairo_dock_render_one_icon_opengl (Icon *icon, CairoDock *pDock, double fDockMagnitude, gboolean bUseText)
 {
 	if (icon->image.iTexture == 0)
 		return ;
 	double fRatio = pDock->container.fRatio;
 	
-	if (g_pGradationTexture[pDock->container.bIsHorizontal] == 0)
+	int scale = gtk_widget_get_scale_factor (pDock->container.pGLArea);
+	int vp_w = pDock->container.iWidth * scale;
+	int vp_h = pDock->container.iHeight * scale;
+	
+/*	if (g_pGradationTexture[pDock->container.bIsHorizontal] == 0)
 	{
 		//g_pGradationTexture[pDock->container.bIsHorizontal] = cairo_dock_load_local_texture (pDock->container.bIsHorizontal ? "texture-gradation-vert.png" : "texture-gradation-horiz.png", GLDI_SHARE_DATA_DIR);
 		g_pGradationTexture[pDock->container.bIsHorizontal] = cairo_dock_create_texture_from_raw_data (gradationTex,
 			pDock->container.bIsHorizontal ? 1:48,
 			pDock->container.bIsHorizontal ? 48:1);
 		cd_debug ("g_pGradationTexture(%d) <- %d", pDock->container.bIsHorizontal, g_pGradationTexture[pDock->container.bIsHorizontal]);
-	}
+	} */
 	if (CAIRO_DOCK_IS_APPLI (icon) && myTaskbarParam.fVisibleAppliAlpha != 0 && ! GLDI_OBJECT_IS_APPLET_ICON (icon) && !(myTaskbarParam.iMinimizedWindowRenderType == 1 && icon->pAppli->bIsHidden))
 	{
 		double fAlpha = (icon->pAppli->bIsHidden ? MIN (1 - myTaskbarParam.fVisibleAppliAlpha, 1) : MIN (myTaskbarParam.fVisibleAppliAlpha + 1, 1));
@@ -329,14 +587,36 @@ void cairo_dock_render_one_icon_opengl (Icon *icon, CairoDock *pDock, double fDo
 	double fX=0, fY=0;
 	_compute_icon_coordinate (icon, CAIRO_CONTAINER (pDock), fDockMagnitude * pDock->fMagnitudeMax, &fX, &fY);
 	
-	glPushMatrix ();
+	// glPushMatrix ();
 	if (pDock->container.bIsHorizontal)
-		glTranslatef (fX, fY - icon->fHeight * icon->fScale * (1 - icon->fGlideScale/2), - icon->fHeight * icon->fScale);
+	{
+		fY -= icon->fHeight * icon->fScale * (1 - icon->fGlideScale/2);
+		// glTranslatef (fX, fY - icon->fHeight * icon->fScale * (1 - icon->fGlideScale/2), - icon->fHeight * icon->fScale);
+	}
 	else
-		glTranslatef (fY + icon->fHeight * icon->fScale * (1 - icon->fGlideScale/2), fX, - icon->fHeight * icon->fScale);
+	{
+		double tmp = fX;
+		fX = fY + icon->fHeight * icon->fScale * (1 - icon->fGlideScale/2);
+		fY = tmp;
+		// glTranslatef (fY + icon->fHeight * icon->fScale * (1 - icon->fGlideScale/2), fX, - icon->fHeight * icon->fScale);
+	}
+	
+	double fWidth = icon->fWidth * icon->fWidthFactor * icon->fScale * myIconsParam.fExtraScale;
+	double fHeight = icon->fHeight * icon->fHeightFactor * icon->fScale * myIconsParam.fExtraScale;
+	if (pDock->container.bIsHorizontal)
+	{
+		fX -= fWidth / 2;
+		fY -= fHeight / 2;
+	}
+	else
+	{
+		fY -= fWidth / 2;
+		fX -= fHeight / 2;
+	}
+	
 	
 	//\_____________________ On positionne l'icone.
-	glPushMatrix ();
+/*	glPushMatrix ();
 	if (myIconsParam.bConstantSeparatorSize && GLDI_OBJECT_IS_SEPARATOR_ICON (icon))
 	{
 		if (pDock->container.bIsHorizontal)
@@ -347,15 +627,16 @@ void cairo_dock_render_one_icon_opengl (Icon *icon, CairoDock *pDock, double fDo
 		{
 			glTranslatef ((!pDock->container.bDirectionUp ? icon->fHeight * (- icon->fScale + 1)/2 : icon->fHeight * (icon->fScale - 1)/2), 0., 0.);
 		}
-	}
-	glScalef (myIconsParam.fExtraScale, myIconsParam.fExtraScale, 1.);
-	if (icon->fOrientation != 0)
+	} */
+	
+//!!	glScalef (myIconsParam.fExtraScale, myIconsParam.fExtraScale, 1.);
+/*	if (icon->fOrientation != 0)
 	{
 		glTranslatef (-icon->fWidth * icon->fScale/2, icon->fHeight * icon->fScale/2, 0.);
 		glRotatef (-icon->fOrientation/G_PI*180., 0., 0., 1.);
 		glTranslatef (icon->fWidth * icon->fScale/2, -icon->fHeight * icon->fScale/2, 0.);
-	}
-	if (GLDI_OBJECT_IS_SEPARATOR_ICON (icon) && myIconsParam.bRevolveSeparator)
+	}*/
+/*	if (GLDI_OBJECT_IS_SEPARATOR_ICON (icon) && myIconsParam.bRevolveSeparator)
 	{
 		if (pDock->container.bIsHorizontal)
 		{
@@ -377,8 +658,13 @@ void cairo_dock_render_one_icon_opengl (Icon *icon, CairoDock *pDock, double fDo
 		glRotatef (icon->iRotationX, 1., 0., 0.);
 	if (icon->iRotationY != 0)
 		glRotatef (icon->iRotationY, 0., 1., 0.);
+	*/
 	
 	//\_____________________ On dessine l'icone.
+	
+	gldi_gl_render_texture (icon->image.iTexture, round (fX * scale), round (fY * scale), round (fWidth * scale), round (fHeight * scale), vp_w, vp_h, icon->fAlpha);
+	
+	/*
 	gboolean bIconHasBeenDrawn = FALSE;
 	gldi_object_notify (&myIconObjectMgr, NOTIFICATION_PRE_RENDER_ICON, icon, pDock, NULL);
 	gldi_object_notify (&myIconObjectMgr, NOTIFICATION_RENDER_ICON, icon, pDock, &bIconHasBeenDrawn, NULL);
@@ -391,20 +677,20 @@ void cairo_dock_render_one_icon_opengl (Icon *icon, CairoDock *pDock, double fDo
 		glLoadIdentity ();
 		glMatrixMode (GL_MODELVIEW);
 	}
+	*/
 	
 	//\_____________________ Draw the overlays on top of that.
-	cairo_dock_draw_icon_overlays_opengl (icon, fRatio);
+	// cairo_dock_draw_icon_overlays_opengl (icon, fRatio);
 	
 	//\_____________________ On dessine les etiquettes, avec un alpha proportionnel au facteur d'echelle de leur icone.
-	glPopMatrix ();  // retour au debut de la fonction.
+	// glPopMatrix ();  // retour au debut de la fonction.
 	if (bUseText && icon->label.iTexture != 0 && icon->iHideLabel == 0
 	&& (icon->bPointed || (icon->fScale > 1.01 && ! myIconsParam.bLabelForPointedIconOnly)))  // 1.01 car sin(pi) = 1+epsilon :-/  //  && icon->iAnimationState < CAIRO_DOCK_STATE_CLICKED
 	{
-		glPushMatrix ();
-		// glLoadIdentity ();
+		// glPushMatrix ();
 		
-		_cairo_dock_enable_texture ();
-		_cairo_dock_set_blend_over ();  // _cairo_dock_set_blend_alpha() makes the outline look bad when they have a light color :-/
+		// _cairo_dock_enable_texture ();
+		// _cairo_dock_set_blend_over ();  // _cairo_dock_set_blend_alpha() makes the outline look bad when they have a light color :-/
 		double fMagnitude;
 		if (myIconsParam.bLabelForPointedIconOnly || pDock->fMagnitudeMax == 0. || myIconsParam.fAmplitude == 0.)
 		{
@@ -417,8 +703,7 @@ void cairo_dock_render_one_icon_opengl (Icon *icon, CairoDock *pDock, double fDo
 			///fMagnitude *= (fMagnitude * myIconsParam.fLabelAlphaThreshold + 1) / (myIconsParam.fLabelAlphaThreshold + 1);
 		}
 		
-		double dx = .5 * (icon->label.iWidth & 1);  // on decale la texture pour la coller sur la grille des coordonnees entieres.
-		double dy = .5 * (icon->label.iHeight & 1);
+		int x, y;
 		
 		int gap = (myDocksParam.iDockLineWidth + myDocksParam.iFrameMargin) * (1 - pDock->fMagnitudeMax) + 1;  // gap between icon and label: let 1px between the icon or the dock's outline
 		
@@ -429,14 +714,21 @@ void cairo_dock_render_one_icon_opengl (Icon *icon, CairoDock *pDock, double fDo
 			if (fX - icon->label.iWidth/2 < 0)  // l'etiquette deborde a gauche.
 				fX = icon->label.iWidth/2;
 			
+			x = round ((fX + fWidth / 2.0) * scale) - icon->label.iTexWidth / 2;
+			y = pDock->container.bDirectionUp ?
+					floor ((fY + fHeight + gap) * scale):
+					floor ((fY - gap) * scale);
+			/*
 			glTranslatef (floor (fX) + dx,
 				pDock->container.bDirectionUp ? 
-					floor (fY + /**myIconsParam.iLabelSize - */icon->label.iHeight / 2) + gap + dy:
-					floor (fY - icon->fHeight * icon->fScale - /**myIconsParam.iLabelSize + */icon->label.iHeight / 2) - gap - dy,
-				0.);
+					floor (fY + icon->label.iHeight / 2) + gap + dy:
+					floor (fY - icon->fHeight * icon->fScale - icon->label.iHeight / 2) - gap - dy,
+				0.);*/
 			
-			_cairo_dock_set_alpha (fMagnitude);
-			cairo_dock_apply_image_buffer_texture (&icon->label);
+			gldi_gl_render_texture (icon->label.iTexture, x, y, icon->label.iTexWidth, icon->label.iTexHeight, vp_w, vp_h, fMagnitude);
+			
+			// _cairo_dock_set_alpha (fMagnitude);
+			// cairo_dock_apply_image_buffer_texture (&icon->label);
 		}
 		else  // horizontal label on a vertical dock -> draw them next to the icon, vertically centered (like the Parabolic view)
 		{
@@ -447,22 +739,28 @@ void cairo_dock_render_one_icon_opengl (Icon *icon, CairoDock *pDock, double fDo
 			
 			const int pad = 0;
 			int iXStick = (pDock->container.bDirectionUp ? 
-				floor (fY - gap - pad) :  // right border
-				floor (fY + icon->fHeight * icon->fScale + gap + pad));  // left border
+				floor (fX - gap - pad) :  // right border
+				floor (fX + fWidth + gap + pad));  // left border
 			int iMaxWidth = (pDock->container.bDirectionUp ?
 				iXStick :
-				pDock->container.iHeight - iXStick);
+				pDock->container.iHeight - iXStick) * scale;
 			
 			int w;
-			if (icon->label.iWidth > iMaxWidth)
+			if (icon->label.iTexWidth > iMaxWidth)
 			{
 				w = iMaxWidth;
-				dx = .5 * (w & 1);
+				// dx = .5 * (w & 1);
 			}
 			else
 			{
-				w = icon->label.iWidth;
+				w = icon->label.iTexWidth;
 			}
+			
+			gldi_gl_render_texture (icon->label.iTexture, (pDock->container.bDirectionUp ?
+					iXStick * scale - w : iXStick * scale), round (fY * scale),
+					icon->label.iTexWidth, icon->label.iTexHeight, vp_w, vp_h, fMagnitude);
+			
+			/*
 			glTranslatef ((pDock->container.bDirectionUp ? 
 					floor (iXStick - w/2) - dx :
 					floor (iXStick + w/2) + dx),
@@ -477,11 +775,11 @@ void cairo_dock_render_one_icon_opengl (Icon *icon, CairoDock *pDock, double fDo
 			{
 				_cairo_dock_set_alpha (fMagnitude);
 				cairo_dock_apply_image_buffer_texture_with_offset (&icon->label, 0, 0);
-			}
+			}*/
 		}
-		_cairo_dock_disable_texture ();
+/*		_cairo_dock_disable_texture ();
 		
-		glPopMatrix ();
+		glPopMatrix (); */
 	}
 }
 
@@ -598,216 +896,6 @@ void cairo_dock_render_hidden_dock_opengl (CairoDock *pDock)
 	} while (ic != pFirstDrawnElement);
 }
 
-
-GLuint cairo_dock_create_texture_from_surface_full (cairo_surface_t *pImageSurface, int *pWidth, int *pHeight)
-{
-	if (! g_bUseOpenGL || pImageSurface == NULL)
-		return 0;
-	GLuint iTexture = 0;
-	int w = cairo_image_surface_get_width (pImageSurface);
-	int h = cairo_image_surface_get_height (pImageSurface);
-	//g_print ("%s (%dx%d)\n", __func__, w, h);
-	
-	cairo_surface_t *pPowerOfwoSurface = pImageSurface;
-	
-	int iMaxTextureWidth = 4096, iMaxTextureHeight = 4096;  // il faudrait le recuperer de glInfo ...
-	if (! g_openglConfig.bNonPowerOfTwoAvailable)  // cas des vieilles cartes comme la GeForce5.
-	{
-		double log2_w = log (w) / log (2);
-		double log2_h = log (h) / log (2);
-		int w_ = MIN (iMaxTextureWidth, pow (2, ceil (log2_w)));
-		int h_ = MIN (iMaxTextureHeight, pow (2, ceil (log2_h)));
-		cd_debug ("%dx%d --> %dx%d", w, h, w_, h_);
-		
-		if (w != w_ || h != h_)
-		{
-			pPowerOfwoSurface = cairo_dock_create_blank_surface (w_, h_);
-			cairo_t *pCairoContext = cairo_create (pPowerOfwoSurface);
-			cairo_scale (pCairoContext, (double) w_ / w, (double) h_ / h);
-			cairo_set_source_surface (pCairoContext, pImageSurface, 0., 0.);
-			cairo_paint (pCairoContext);
-			cairo_destroy (pCairoContext);
-			w = w_;
-			h = h_;
-		}
-	}
-	
-	_cairo_dock_enable_texture ();
-	_cairo_dock_set_blend_source ();
-	_cairo_dock_set_alpha (1.);  // full white
-	glGenTextures (1, &iTexture);
-	//g_print ("+ texture %d generee (%p, %dx%d)\n", iTexture, cairo_image_surface_get_data (pImageSurface), w, h);
-	glBindTexture (GL_TEXTURE_2D, iTexture);
-	
-	glTexParameteri (GL_TEXTURE_2D,
-		GL_TEXTURE_MIN_FILTER,
-		g_bEasterEggs ? GL_LINEAR_MIPMAP_LINEAR : GL_LINEAR);
-	if (g_bEasterEggs)
-		glTexParameteri(GL_TEXTURE_2D, GL_GENERATE_MIPMAP, GL_TRUE);
-	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-	
-	if (g_bEasterEggs)
-		gluBuild2DMipmaps (GL_TEXTURE_2D,  /// see for automatic mipmaps generation, or at least how to update the mipmaps...
-			4,
-			w,
-			h,
-			GL_BGRA,
-			GL_UNSIGNED_BYTE,
-			cairo_image_surface_get_data (pPowerOfwoSurface));
-	else
-		glTexImage2D (GL_TEXTURE_2D,
-			0,
-			4,  // GL_ALPHA / GL_BGRA
-			w,
-			h,
-			0,
-			GL_BGRA,  // GL_ALPHA / GL_BGRA
-			GL_UNSIGNED_BYTE,
-			cairo_image_surface_get_data (pPowerOfwoSurface));
-	if (pPowerOfwoSurface != pImageSurface)
-		cairo_surface_destroy (pPowerOfwoSurface);
-	glDisable(GL_TEXTURE_2D);
-	glDisable(GL_BLEND);
-	
-	if (pWidth) *pWidth = w;
-	if (pHeight) *pHeight = h;
-	return iTexture;
-}
-
-GLuint cairo_dock_create_texture_from_surface (cairo_surface_t *pImageSurface) {
-	return cairo_dock_create_texture_from_surface_full (pImageSurface, NULL, NULL);
-}
-
-GLuint cairo_dock_create_texture_from_raw_data (const guchar *pTextureRaw, int iWidth, int iHeight)
-{
-	/*cd_debug ("%dx%d", iWidth, iHeight);
-	int i;
-	guint pixel, alpha, red, green, blue;
-	float fAlphaFactor;
-	guint *pPixelBuffer = (guint *) pTextureRaw;
-	guint *pPixelBuffer2 = g_new (guint, iHeight * iWidth);
-	for (i = 0; i < iHeight * iWidth; i ++)
-	{
-		pixel = (gint) pPixelBuffer[i];
-		alpha = (pixel & 0xFF000000) >> 24;
-		red = (pixel & 0x00FF0000) >> 16;
-		green = (pixel & 0x0000FF00) >> 8;
-		blue  = (pixel & 0x000000FF);
-		fAlphaFactor = (float) alpha / 255.;
-		red *= fAlphaFactor;
-		green *= fAlphaFactor;
-		blue *= fAlphaFactor;
-		pPixelBuffer2[i] = (pixel & 0xFF000000) + (red << 16) + (green << 8) + (blue << 0);
-		cd_debug ("\\%o\\%o\\%o\\%o", red, green, blue, alpha);
-	}
-	pTextureRaw = pPixelBuffer2;*/
-	GLuint iTexture = 0;
-	
-	_cairo_dock_enable_texture ();
-	_cairo_dock_set_blend_source ();
-	glColor4f (1., 1., 1., 1.);
-	glGenTextures(1, &iTexture);
-	glBindTexture(GL_TEXTURE_2D, iTexture);
-	
-	glTexParameteri (GL_TEXTURE_2D,
-		GL_TEXTURE_MIN_FILTER,
-		g_bEasterEggs ? GL_LINEAR_MIPMAP_LINEAR : GL_LINEAR);
-	if (g_bEasterEggs)
-		glTexParameteri(GL_TEXTURE_2D, GL_GENERATE_MIPMAP, GL_TRUE);
-	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-	
-	/** !! TODO: this might fail if g_openglConfig.bNonPowerOfTwoAvailable == FALSE
-	 * (although this is not expected on modern graphic cards) !! */
-	if (g_bEasterEggs && pTextureRaw)
-		gluBuild2DMipmaps (GL_TEXTURE_2D,
-			4,
-			iWidth,
-			iHeight,
-			GL_RGBA,
-			GL_UNSIGNED_BYTE,
-			pTextureRaw);
-	else
-		glTexImage2D (GL_TEXTURE_2D, 0, GL_RGBA, iWidth, iHeight, 0, GL_RGBA, GL_UNSIGNED_BYTE, pTextureRaw);
-	glBindTexture (GL_TEXTURE_2D, 0);
-	glDisable(GL_TEXTURE_2D);
-	return iTexture;
-}
-
-GLuint cairo_dock_create_texture_from_image_full (const gchar *cImageFile, double *fImageWidth, double *fImageHeight)
-{
-	cd_return_val_if_fail (gtk_widget_get_realized (g_pPrimaryContainer->pWidget), 0);
-	double fWidth=0, fHeight=0;
-	if (cImageFile == NULL)
-		return 0;
-	gchar *cImagePath;
-	if (*cImageFile == '/')
-		cImagePath = (gchar *)cImageFile;
-	else
-		cImagePath = cairo_dock_search_image_s_path (cImageFile);
-	
-	cairo_surface_t *pSurface = cairo_dock_create_surface_from_image (cImagePath,
-		1.,
-		0., 0.,
-		CAIRO_DOCK_KEEP_RATIO,
-		&fWidth,
-		&fHeight,
-		NULL, NULL);
-	//cd_debug ("texture genere (%x, %.2fx%.2f)", pSurface, fWidth, fHeight);
-	
-	if (fImageWidth != NULL)
-		*fImageWidth = fWidth;
-	if (fImageHeight != NULL)
-		*fImageHeight = fHeight;
-	GLuint iTexture = cairo_dock_create_texture_from_surface (pSurface);
-	cairo_surface_destroy (pSurface);
-	if (cImagePath != cImageFile)
-		g_free (cImagePath);
-	return iTexture;
-}
-
-
-void cairo_dock_update_icon_texture (Icon *pIcon)
-{
-	if (pIcon != NULL && pIcon->image.pSurface != NULL)
-	{
-		_cairo_dock_enable_texture ();
-		_cairo_dock_set_blend_source ();
-		_cairo_dock_set_alpha (1.);  // full white
-		
-		if (pIcon->image.iTexture == 0)
-			glGenTextures (1, &pIcon->image.iTexture);
-		int w = cairo_image_surface_get_width (pIcon->image.pSurface);
-		int h = cairo_image_surface_get_height (pIcon->image.pSurface);
-		glBindTexture (GL_TEXTURE_2D, pIcon->image.iTexture);
-		
-		glTexParameteri (GL_TEXTURE_2D,
-			GL_TEXTURE_MIN_FILTER,
-			g_bEasterEggs ? GL_LINEAR_MIPMAP_LINEAR : GL_LINEAR);
-		if (g_bEasterEggs)
-			glTexParameteri(GL_TEXTURE_2D, GL_GENERATE_MIPMAP, GL_TRUE);
-		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-		
-		if (g_bEasterEggs)
-			gluBuild2DMipmaps (GL_TEXTURE_2D,
-				4,
-				w,
-				h,
-				GL_BGRA,
-				GL_UNSIGNED_BYTE,
-				cairo_image_surface_get_data (pIcon->image.pSurface));
-		else
-			glTexImage2D (GL_TEXTURE_2D,
-				0,
-				4,  // GL_ALPHA / GL_BGRA
-				w,
-				h,
-				0,
-				GL_BGRA,  // GL_ALPHA / GL_BGRA
-				GL_UNSIGNED_BYTE,
-				cairo_image_surface_get_data (pIcon->image.pSurface));
-		glDisable (GL_TEXTURE_2D);
-	}
-}
 
 
 

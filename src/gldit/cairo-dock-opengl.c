@@ -81,13 +81,22 @@ gboolean gldi_gl_backend_init ()
 	}
 	else s_pContext = context;
 	
-	return TRUE;
+	gboolean ret = gldi_gl_init_drawing ();
+	if (!ret)
+	{
+		g_object_unref (context);
+		context = NULL;
+		g_bUseOpenGL = FALSE;
+	}
+	
+	return ret;
 }
 
 void gldi_gl_backend_deactivate (void)
 {
 	if (g_bUseOpenGL)
 	{
+		gldi_gl_deactivate_drawing ();
 		g_object_unref (s_pContext);
 		s_pContext = NULL;
 	}
