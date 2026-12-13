@@ -55,6 +55,7 @@
 #include "cairo-dock-gio-vfs.h"
 #include "cairo-dock-logout-backend.h"
 #include "cairo-dock-icon-container.h"
+#include "cairo-dock-opengl-priv.h"
 #include "cairo-dock-utils.h"  // cairo_dock_get_version_from_string
 #include "cairo-dock-file-manager.h"
 #include "cairo-dock-overlay.h"
@@ -127,6 +128,12 @@ void gldi_init (G_GNUC_UNUSED GldiRenderingMethod iRendering)
 	cairo_dock_register_default_renderer ();
 	
 	cairo_dock_register_icon_container_renderers ();
+	
+	// check if OpenGL is available
+	if (iRendering != GLDI_CAIRO)  // if cairo, nothing to do.
+	{
+		gldi_gl_backend_init ();
+	}
 }
 
 void gldi_free_all (void)
@@ -182,6 +189,7 @@ bWAYFIRE = TRUE;
 	gboolean bIsWayland = gldi_container_is_wayland_backend ();
 	gchar *compositor_type = NULL;
 	if (bIsWayland) compositor_type = g_strdup_printf (" * detected Wayland compositor:  %s\n", gldi_wayland_get_detected_compositor ());
+	gchar *opengl_version = gldi_gl_get_version ();
 	
 	gchar *text = g_strdup_printf (
 		"Cairo-Dock version: %s\n"
@@ -196,6 +204,7 @@ bWAYFIRE = TRUE;
 		"Cairo-Dock is currently running with:\n"
 		" * display backend:              %s\n"
 		"%s"
+		" * OpenGL:                       %s\n"
 		" * taskbar backend:              %s\n"
 		" * desktop manager backend(s):   %s\n"
 		" * dock visibility backend:      %s\n"
@@ -211,6 +220,7 @@ bWAYFIRE = TRUE;
 		bWAYFIRE ? "yes" : "no",
 		bIsWayland ? "Wayland" : "X11",
 		bIsWayland ? (layer_shell_info ? layer_shell_info : "") : "",
+		opengl_version ? opengl_version : "no",
 		gldi_windows_manager_get_name (),
 		gldi_desktop_manager_get_backend_names (),
 		gldi_dock_visbility_get_backend_name (),
@@ -219,6 +229,7 @@ bWAYFIRE = TRUE;
 
 	g_free (layer_shell_info);
 	g_free (compositor_type);
+	g_free (opengl_version);
 	
 	return text;
 }

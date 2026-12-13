@@ -114,7 +114,6 @@ extern gboolean g_bGioLaunch; // defined in cairo-dock-class-manager.c
 
 extern GldiModuleInstance *g_pCurrentModule;
 
-gboolean g_bForceCairo = FALSE;
 gboolean g_bLocked;
 
 extern gboolean g_bForceWayland;
@@ -337,6 +336,13 @@ static void _cairo_dock_get_global_config (const gchar *cCairoDockDataDir)
 	g_free (cConfFilePath);
 }
 
+static void _dialog_response (GtkDialog *pDialog, int iResponde, gpointer ptr)
+{
+	int *pResponse = (int*)ptr;
+	*pResponse = iResponde;
+	gtk_widget_hide (GTK_WIDGET (pDialog));
+}
+
 static void _show_wayland_dialog (G_GNUC_UNUSED gpointer ptr)
 {
 	Icon *pIcon = gldi_icons_get_any_without_dialog ();
@@ -397,10 +403,10 @@ int main (int argc, char** argv)
 	bind_textdomain_codeset (CAIRO_DOCK_PLUGINS_GETTEXT_PACKAGE, "UTF-8");
 	
 	textdomain (CAIRO_DOCK_GETTEXT_PACKAGE);
-	
+
 	//\___________________ get app's options.
 	gboolean bSafeMode = FALSE, bMaintenance = FALSE, bNoSticky = FALSE, bCappuccino = FALSE, bPrintVersion = FALSE,
-	bTesting = FALSE, bForceOpenGL = FALSE, bToggleIndirectRendering = FALSE, bKeepAbove = FALSE, bForceColors = FALSE,
+	bTesting = FALSE, bForceOpenGL = FALSE, bForceCairo = FALSE, bKeepAbove = FALSE, bForceColors = FALSE,
 	bAskBackend = FALSE, bTransparencyWorkaround = FALSE, bAllowMultiInstance = FALSE, bNoDBusName = FALSE;
 	gchar *cEnvironment = NULL, *cUserDefinedDataDir = NULL, *cVerbosity = 0, *cUserDefinedModuleDir = NULL, *cExcludeModule = NULL, *cThemeServerAdress = NULL;
 	int iDelay = 0;
@@ -408,14 +414,11 @@ int main (int argc, char** argv)
 	{
 		// GLDI options: cairo, opengl, indirect-opengl, env, keep-above, no-sticky
 		{"cairo", 'c', G_OPTION_FLAG_IN_MAIN, G_OPTION_ARG_NONE,
-			&g_bForceCairo,
+			&bForceCairo,
 			_("Use Cairo backend."), NULL},
 		{"opengl", 'o', G_OPTION_FLAG_IN_MAIN, G_OPTION_ARG_NONE,
 			&bForceOpenGL,
 			_("Use OpenGL backend."), NULL},
-		{"indirect-opengl", 'O', G_OPTION_FLAG_IN_MAIN, G_OPTION_ARG_NONE,
-			&bToggleIndirectRendering,
-			_("Use OpenGL backend with indirect rendering. There are very few case where this option should be used."), NULL},
 		{"ask-backend", 'A', G_OPTION_FLAG_IN_MAIN, G_OPTION_ARG_NONE,
 			&bAskBackend,
 			_("Ask again on startup which backend to use."), NULL},
@@ -542,6 +545,16 @@ int main (int argc, char** argv)
 		cd_critical ("Cannot disable DBus activation if launching apps with GIO (use only one of the --disable-dbus-activation and --force-gio-launch options)!\n");
 		return 1;
 	}
+	const gchar *cGskRenderer = g_getenv ("GSK_RENDERER");
+	if (cGskRenderer && !strcmp (cGskRenderer, "cairo"))
+	{
+		bForceCairo = TRUE;
+		if (bForceOpenGL)
+		{
+			cd_warning ("GSK_RENDERER set to cairo, disabling OpenGL rendering");
+			bForceOpenGL = FALSE;
+		}
+	}
 	if (g_bForceWayland && g_bForceX11)
 	{
 		cd_critical ("Both Wayland and X11 backends cannot be requested (use only one of the -L and -X options)!\n");
@@ -635,7 +648,7 @@ int main (int argc, char** argv)
 	}
 	
 	//\___________________ initialize libgldi.
-	GldiRenderingMethod iRendering = (bForceOpenGL ? GLDI_OPENGL : g_bForceCairo ? GLDI_CAIRO : GLDI_DEFAULT);
+	GldiRenderingMethod iRendering = (bForceOpenGL ? GLDI_OPENGL : bForceCairo ? GLDI_CAIRO : GLDI_DEFAULT);
 	gldi_init (iRendering);
 	
 	//\___________________ set custom user options.
@@ -645,12 +658,6 @@ int main (int argc, char** argv)
 	if (bNoSticky)
 		cairo_dock_set_containers_non_sticky ();
 	
-//	if (bTransparencyWorkaround)
-//		cairo_dock_enable_containers_opacity ();
-	
-	if (bToggleIndirectRendering)
-		gldi_gl_backend_force_indirect_rendering ();
-	
 	gchar *cExtraDirPath = g_strconcat (cRootDataDirPath, "/"CAIRO_DOCK_EXTRAS_DIR, NULL);
 	gchar *cThemesDirPath = g_strconcat (cRootDataDirPath, "/"CAIRO_DOCK_THEMES_DIR, NULL);
 	gchar *cCurrentThemeDirPath = g_strconcat (cRootDataDirPath, "/"CAIRO_DOCK_CURRENT_THEME_NAME, NULL);
@@ -658,7 +665,7 @@ int main (int argc, char** argv)
 	cairo_dock_set_paths (cRootDataDirPath, cExtraDirPath, cThemesDirPath, cCurrentThemeDirPath, (gchar*)CAIRO_DOCK_SHARE_THEMES_DIR, (gchar*)CAIRO_DOCK_DISTANT_THEMES_DIR, cThemeServerAdress ? cThemeServerAdress : g_strdup (CAIRO_DOCK_THEME_SERVER));
 	
 	//\___________________ Check that OpenGL is safely usable, if not ask the user what to do.
-	if (bAskBackend || (g_bUseOpenGL && ! bForceOpenGL && ! bToggleIndirectRendering && ! gldi_gl_backend_is_safe ()))  // opengl disponible sans l'avoir force mais pas safe => on demande confirmation.
+	if (bAskBackend || (g_bUseOpenGL && ! bForceOpenGL))  // opengl disponible sans l'avoir force mais pas safe => on demande confirmation.
 	{
 		if (s_cDefaulBackend == NULL)  // pas de backend par defaut defini.
 		{
@@ -682,12 +689,16 @@ int main (int argc, char** argv)
 			gtk_box_append (GTK_BOX (pAskBox), pCheckBox);
 			gtk_box_append (GTK_BOX (pAskBox), label);
 			
-			// gtk_widget_show (dialog);
-			
+			gtk_widget_show (dialog);
 			gint iAnswer = GTK_RESPONSE_NO; // gtk_dialog_run (GTK_DIALOG (dialog));  // lance sa propre main loop, c'est pourquoi on peut le faire avant le gtk_main().
-			gboolean bRememberChoice = gtk_toggle_button_get_active (GTK_TOGGLE_BUTTON (pCheckBox));
-			// gtk_widget_destroy (dialog);
-			g_object_unref (G_OBJECT (dialog));
+			
+			g_signal_connect (dialog, "response", _dialog_response, &iAnswer);
+			
+			while (gtk_widget_is_visible (dialog))
+				g_main_context_iteration (NULL, TRUE);
+			
+			gboolean bRememberChoice = gtk_check_button_get_active (GTK_CHECK_BUTTON (pCheckBox));
+			gtk_window_destroy (GTK_WINDOW (dialog));
 			if (iAnswer == GTK_RESPONSE_NO)
 			{
 				gldi_gl_backend_deactivate ();
@@ -980,7 +991,7 @@ int main (int argc, char** argv)
 			gldi_dialog_show_temporary_with_icon (msg1, pIcon, CAIRO_CONTAINER (g_pMainDock), 0., CAIRO_DOCK_SHARE_DATA_DIR"/"CAIRO_DOCK_ICON);
 		}
 		
-		else if (1 /*!s_bWaylandRunAlready*/)
+		else if (!s_bWaylandRunAlready)
 		{
 			g_timeout_add_once (500, _show_wayland_dialog, NULL);
 			
