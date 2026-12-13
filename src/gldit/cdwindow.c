@@ -54,6 +54,7 @@ enum  {
 };
 static GParamSpec* cd_window_properties[CD_WINDOW_NUM_PROPERTIES];
 #define _cairo_destroy0(var) ((var == NULL) ? NULL : (var = (cairo_destroy (var), NULL)))
+#define _g_object_unref0(var) ((var == NULL) ? NULL : (var = (g_object_unref (var), NULL)))
 enum  {
 	CD_WINDOW_PENDING_UNMAP_SIGNAL,
 	CD_WINDOW_DRAW_SIGNAL,
@@ -76,7 +77,6 @@ enum  {
 	CD_MENU_NUM_PROPERTIES
 };
 static GParamSpec* cd_menu_properties[CD_MENU_NUM_PROPERTIES];
-#define _g_object_unref0(var) ((var == NULL) ? NULL : (var = (g_object_unref (var), NULL)))
 #define _g_source_unref0(var) ((var == NULL) ? NULL : (var = (g_source_unref (var), NULL)))
 enum  {
 	CD_ARROW_0_PROPERTY,
@@ -245,24 +245,47 @@ cd_window_real_unmap (GtkWidget* base)
 	GTK_WIDGET_CLASS (cd_window_parent_class)->unmap ((GtkWidget*) G_TYPE_CHECK_INSTANCE_CAST (self, gtk_window_get_type (), GtkWindow));
 }
 
+static gpointer
+_g_object_ref0 (gpointer self)
+{
+	return self ? g_object_ref (self) : NULL;
+}
+
 static void
 cd_window_real_snapshot (GtkWidget* base,
                          GtkSnapshot* snapshot)
 {
 	CDWindow * self;
-	graphene_rect_t rect = {0};
-	cairo_t* ctx = NULL;
-	graphene_rect_t _tmp0_;
-	cairo_t* _tmp1_;
+	GtkWidget* child = NULL;
+	GtkWidget* _tmp0_;
+	GtkWidget* _tmp1_;
+	GtkWidget* _tmp2_;
 	self = (CDWindow*) base;
 	g_return_if_fail (snapshot != NULL);
-	memset (&rect, 0, sizeof (graphene_rect_t));
-	graphene_rect_init (&rect, 0.0f, 0.0f, (gfloat) gtk_widget_get_width ((GtkWidget*) self), (gfloat) gtk_widget_get_height ((GtkWidget*) self));
-	_tmp0_ = rect;
-	_tmp1_ = gtk_snapshot_append_cairo (snapshot, &_tmp0_);
-	ctx = _tmp1_;
-	g_signal_emit (self, cd_window_signals[CD_WINDOW_DRAW_SIGNAL], 0, ctx);
-	_cairo_destroy0 (ctx);
+	_tmp0_ = gtk_window_get_child ((GtkWindow*) self);
+	_tmp1_ = _g_object_ref0 (_tmp0_);
+	child = _tmp1_;
+	_tmp2_ = child;
+	if (_tmp2_ != NULL) {
+		GtkWidget* _tmp3_;
+		_tmp3_ = child;
+		G_TYPE_INSTANCE_GET_CLASS (_tmp3_, gtk_widget_get_type (), GtkWidgetClass)->snapshot (_tmp3_, snapshot);
+	} else {
+		graphene_rect_t rect = {0};
+		cairo_t* ctx = NULL;
+		graphene_rect_t _tmp4_;
+		cairo_t* _tmp5_;
+		cairo_t* _tmp6_;
+		memset (&rect, 0, sizeof (graphene_rect_t));
+		graphene_rect_init (&rect, 0.0f, 0.0f, (gfloat) gtk_widget_get_width ((GtkWidget*) self), (gfloat) gtk_widget_get_height ((GtkWidget*) self));
+		_tmp4_ = rect;
+		_tmp5_ = gtk_snapshot_append_cairo (snapshot, &_tmp4_);
+		ctx = _tmp5_;
+		_tmp6_ = ctx;
+		g_signal_emit (self, cd_window_signals[CD_WINDOW_DRAW_SIGNAL], 0, _tmp6_);
+		_cairo_destroy0 (ctx);
+	}
+	_g_object_unref0 (child);
 }
 
 static void
@@ -449,12 +472,6 @@ cd_menu_add_menu_item (CDMenu* self,
 	g_return_if_fail (item != NULL);
 	_tmp0_ = self->priv->box;
 	gtk_box_append (_tmp0_, item);
-}
-
-static gpointer
-_g_object_ref0 (gpointer self)
-{
-	return self ? g_object_ref (self) : NULL;
 }
 
 static gboolean
