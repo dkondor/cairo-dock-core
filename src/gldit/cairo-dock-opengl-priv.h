@@ -79,6 +79,19 @@ void gldi_gl_backend_deactivate (void);
 */
 gchar *gldi_gl_get_version (void);
 
+/** Initialize common drawing facilities, including the compilation of shaders used for common rendering tasks.
+*@return whether initialization was successful; in case FALSE is returned, even basic OpenGL drawing will not work
+*
+* Note: this function is implemented in cairo-dock-draw-opengl.c.
+*/
+gboolean gldi_gl_init_drawing ();
+
+/** Free up resources used by common OpenGL drawing facilities (shader, some buffers).
+*
+* Note: this function is implemented in cairo-dock-draw-opengl.c.
+*/
+void gldi_gl_deactivate_drawing (void);
+
 void gldi_gl_manager_register_backend (GldiGLManagerBackend *pBackend);
 
 
