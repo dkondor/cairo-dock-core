@@ -188,6 +188,9 @@ install(FILES
 	
 	DESTINATION ${includedir}/cairo-dock4/gldit)
 
+# for now, shaders are installed as data and loaded from the file system
+add_subdirectory(shaders)
+
 if (disable-gtk-grip)
 	add_definitions (-DENABLE_GTK_GRIP=1)
 endif()
