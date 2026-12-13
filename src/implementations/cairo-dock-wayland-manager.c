@@ -122,7 +122,7 @@ static void _set_input_shape(GldiContainer *pContainer, cairo_region_t *pShape)
 	//!! TODO: check if this is still necessary and remove it !!
 	// note: we only do this if this container is using EGL
 #ifdef HAVE_EGL
-	if (!pContainer->eglwindow) return;
+	/* if (!pContainer->eglwindow) */ return;
 	if (!s_pCompositor)
 	{
 		cd_warning ("wayland-manager: No valid Wayland compositor interface available!\n");

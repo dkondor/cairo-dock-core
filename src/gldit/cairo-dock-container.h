@@ -123,7 +123,9 @@ struct _GldiContainer {
 	gpointer pDataSlot[CAIRO_DOCK_NB_DATA_SLOT];
 	/// window of the container.
 	GtkWidget *pWidget;
-	/// size of the container.
+	/// Area for rendeting with OpenGL (if enabled)
+	GtkWidget *pGLArea;
+	/// size of the container. (either of the window or the GLArea, if present)
 	gint iWidth, iHeight;
 	/// position of the container.
 	gint iWindowPositionX, iWindowPositionY;
@@ -149,12 +151,6 @@ struct _GldiContainer {
 	gdouble fRatio;
 	/// TRUE if the container has a reflection power.
 	gboolean bUseReflect;
-	/// OpenGL context (either a GLXContext or EGLContext -- both are typedef for a pointer).
-	void *glContext;
-	/// EGL surface (not needed for GLX).
-	void *eglSurface;
-	/// whether the GL context is an ortho or a perspective view.
-	gboolean bPerspectiveView;
 	/// TRUE if a slow animation is running.
 	gboolean bKeepSlowAnimation;
 	/// counter for the animation loop.
@@ -165,8 +161,6 @@ struct _GldiContainer {
 	
 	/// data for the gldi_container_move_to_rect() callback if needed
 	void *pMoveToRect;
-	/// a wl_egl_window (needed on Wayland + EGL)
-	void *eglwindow;
 	
 	gpointer reserved[2];
 };
