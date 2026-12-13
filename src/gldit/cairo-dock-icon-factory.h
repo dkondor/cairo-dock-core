@@ -157,8 +157,6 @@ struct _Icon {
 	gdouble fAlpha;
 	gdouble fDeltaYReflection;  // Decalage en ordonnees du reflet (rebond).
 	gdouble fOrientation;  // par rapport a la verticale Oz
-	gint iRotationX;  // Rotation autour de l'axe Ox
-	gint iRotationY;  // Rotation autour de l'axe Oy
 	gdouble fReflectShading;
 	
 	gdouble fGlideOffset;  // decalage pour le glissement des icons.
