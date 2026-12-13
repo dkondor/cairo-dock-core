@@ -123,8 +123,10 @@ static void _on_expose (G_GNUC_UNUSED GtkWidget *pWidget, cairo_t *pCairoContext
 	// note: w == h == 1 means that the WM has not propely configured the dock's window yet, drawing will likely fail anyway
 	gboolean bIsLoading = cairo_dock_is_loading () || (pDock->container.iWidth == 1 && pDock->container.iHeight == 1);
 	
-	if (g_bUseOpenGL && pDock->pRenderer->render_opengl != NULL)  // OpenGL rendering
+	if (g_bUseOpenGL && pDock->container.pGLArea && pDock->pRenderer->render_opengl)  // OpenGL rendering
 	{
+		// no-op -- we have a separate draw function on the GLArea
+		/*
 		GdkRectangle area;
 		double x1, x2, y1, y2;
 		cairo_clip_extents (pCairoContext, &x1, &y1, &x2, &y2);
@@ -156,9 +158,9 @@ static void _on_expose (G_GNUC_UNUSED GtkWidget *pWidget, cairo_t *pCairoContext
 			gldi_object_notify (pDock, NOTIFICATION_RENDER, pDock, NULL);
 		}
 		
-		gldi_gl_container_end_draw (CAIRO_CONTAINER (pDock));
+		gldi_gl_container_end_draw (CAIRO_CONTAINER (pDock)); */
 	}
-	else if (! g_bUseOpenGL && pDock->pRenderer->render != NULL)  // cairo rendering
+	else if (/*! g_bUseOpenGL && */ pDock->pRenderer->render != NULL)  // cairo rendering
 	{
 		if (bIsLoading)
 		{
@@ -180,6 +182,48 @@ static void _on_expose (G_GNUC_UNUSED GtkWidget *pWidget, cairo_t *pCairoContext
 		pDock->bWMIconsNeedUpdate = FALSE;
 	}
 }
+
+static gboolean _render (GtkGLArea *pArea, G_GNUC_UNUSED GdkGLContext *pContext, CairoDock *pDock)
+{
+	gboolean bIsLoading = cairo_dock_is_loading ();
+	
+	GError *err = gtk_gl_area_get_error (pArea);
+	if (err != NULL)
+	{
+		cd_warning ("Problem with OpenGL rendering:\n\t%s", err->message);
+		return FALSE;
+	}
+	
+	//!! TODO: make these part of gldi_gl_container_begin_draw_full()? It seems very simple though
+	glClearColor (0.0, 0.0, 0.0, 0.0);
+	glClear (GL_COLOR_BUFFER_BIT);
+	
+	if (! bIsLoading)
+	{
+		gldi_object_notify (pDock, NOTIFICATION_RENDER, pDock, NULL);
+	}
+	
+	glFlush ();
+	
+	return TRUE;
+}
+
+static void _gl_resize (GtkGLArea *gl_area, gint w, gint h, CairoDock *pDock)
+{
+	if (pDock->container.bIsHorizontal)
+	{
+		pDock->container.iWidth = w;
+		pDock->container.iHeight = h;
+	}
+	else
+	{
+		pDock->container.iWidth = h;
+		pDock->container.iHeight = w;
+	}
+	
+	glViewport (0, 0, w, h);
+}
+
 
 
 static gboolean _emit_leave_signal_delayed (CairoDock *pDock)
@@ -2372,6 +2416,12 @@ void gldi_dock_init_internals (CairoDock *pDock)
 	g_signal_connect (G_OBJECT (pEventMotion), "leave",
 		G_CALLBACK (_on_leave_notify), pDock);
 	gtk_widget_add_controller (pWindow, pEventMotion);
+	
+	if (g_bUseOpenGL && pDock->container.pGLArea)
+	{
+		g_signal_connect (pDock->container.pGLArea, "render", G_CALLBACK (_render), pDock);
+		g_signal_connect (pDock->container.pGLArea, "resize", G_CALLBACK (_gl_resize), pDock);
+	}	
 	
 /*	gldi_container_enable_drop (CAIRO_CONTAINER (pDock),
 		G_CALLBACK (_on_drag_data_received),
