@@ -66,27 +66,18 @@ struct _GldiGLManagerBackend {
   /////////////
  // BACKEND //
 /////////////
-/** Initialize the OpenGL backend, by trying to get a suitable GLX configuration.
-*@param bForceOpenGL whether to force the use of OpenGL, or let the function decide.
-*@return TRUE if OpenGL is usable.
+/** Initialize the OpenGL backend and check that it is usable.
+*@return TRUE if OpenGL is usable. The global variable g_bUseOpenGL is set to the same value.
 */
-gboolean gldi_gl_backend_init (gboolean bForceOpenGL);
+gboolean gldi_gl_backend_init ();
 
+/** Stops OpenGL related functionality. OpenGL rendering will not be available after this call. */
 void gldi_gl_backend_deactivate (void);
 
-#define gldi_gl_backend_is_safe(...) (g_bUseOpenGL && ! g_openglConfig.bIndirectRendering && g_openglConfig.bAlphaAvailable && g_openglConfig.bStencilBufferAvailable)  // bNonPowerOfTwoAvailable et FBO sont detectes une fois qu'on a un contexte OpenGL, on ne peut donc pas les inclure ici.
-
-/* Toggle on/off the indirect rendering mode (for cards like Radeon 35xx).
+/** Gets the version of the OpenGL implementation in use (if any).
+*@return a string with the OpenGL implementation type (currently always ES) and version or NULL if unavailable. The caller should free this with g_free().
 */
-void gldi_gl_backend_force_indirect_rendering (void);
-
-/** Callback from the backends to perform common initialization for a container
- *  after a context is available. The context must be made current before
- *  calling this function.
- */
-void gldi_gl_init_opengl_context (void);
-
-const gchar *gldi_gl_get_backend_name ();
+gchar *gldi_gl_get_version (void);
 
 void gldi_gl_manager_register_backend (GldiGLManagerBackend *pBackend);
 

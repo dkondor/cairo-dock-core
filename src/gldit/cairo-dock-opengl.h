@@ -56,5 +56,23 @@ void gldi_gl_container_set_ortho_view (GldiContainer *pContainer);
 */
 void gldi_gl_container_set_ortho_view_for_icon (Icon *pIcon);
 
+
+/** Create and compile an OpenGL program used for rendering. You need to call this function with a valid GL context.
+*@param cVertexShader source code of the vertex shader to use
+*@param uVLen length of the vertex shader source code or 0 if it is null terminated
+*@param cFragmentShader source code of the fragment shader to use
+*@param uFLen length of the fragment shader source code or 0 if it is null terminated
+*@return the ID of the newly created program to use
+*/
+GLuint gldi_gl_create_program (const char *cVertexShader, size_t uVLen, const char *cFragmentShader, size_t uFLen);
+
+/** Create and compile an OpenGL program used for rendering. You need to call this function with a valid GL context.
+*@param cVertexShaderFn filename with the source code of the vertex shader to use
+*@param cFragmentShaderFn filename with the source code of the fragment shader to use
+*@return the ID of the newly created program to use
+*/
+GLuint gldi_gl_create_program_from_files (const char *cVertexShaderFn, const char *cFragmentShaderFn);
+
+
 G_END_DECLS
 #endif

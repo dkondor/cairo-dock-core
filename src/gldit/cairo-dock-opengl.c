@@ -17,9 +17,19 @@
 * along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
+#define _GNU_SOURCE // O_CLOEXEC
 #include <math.h>
-#include <GL/gl.h>
-#include <GL/glu.h>  // gluLookAt
+// #include <GL/gl.h>
+// #include <GL/glu.h>  // gluLookAt -- TODO: remove!
+
+#include <GLES/gl.h>
+#include <GLES/glext.h>
+#include <GLES2/gl2.h>
+#include <GLES2/gl2ext.h>
+
+#include <sys/stat.h>
+#include <fcntl.h>
+#include <sys/mman.h>
 
 #include "cairo-dock-log.h"
 #include "cairo-dock-utils.h"  // cairo_dock_string_contains
@@ -30,43 +40,224 @@
 #include "cairo-dock-opengl-priv.h"
 
 // public (manager, config, data)
-CairoDockGLConfig g_openglConfig;
+CairoDockGLConfig g_openglConfig = {0};
 gboolean g_bUseOpenGL = FALSE;
 
-// dependencies
-// extern GldiDesktopBackground *g_pFakeTransparencyDesktopBg;
-extern gboolean g_bEasterEggs;
 
 // private
 static GldiGLManagerBackend s_backend = {0};
-static gboolean s_bInitialized = FALSE;
-static gboolean s_bForceOpenGL = FALSE;
 
+static GdkGLContext *s_pContext = NULL; // context for general stuff
 
-gboolean gldi_gl_backend_init (gboolean bForceOpenGL)
+gboolean gldi_gl_backend_init ()
 {
-	memset (&g_openglConfig, 0, sizeof (CairoDockGLConfig));
-	g_bUseOpenGL = FALSE;
-	s_bForceOpenGL = bForceOpenGL;  // remember it, in case later we can't post-initialize the opengl context
+	GError *err = NULL;
+	g_bUseOpenGL = gdk_display_prepare_gl (gdk_display_get_default(), &err);
+	if (!g_bUseOpenGL)
+	{
+		cd_warning ("OpenGL is unavailable:\n\t%s", err->message);
+		g_error_free (err);
+		return FALSE;
+	}
 	
-	if (s_backend.init)
-		g_bUseOpenGL = s_backend.init (bForceOpenGL);
+	GdkGLContext *context = gdk_display_create_gl_context (gdk_display_get_default (), &err);
+	if (!context)
+	{
+		cd_warning ("Error creating OpenGL context:\n\t%s", err->message);
+		g_error_free (err);
+		g_bUseOpenGL = FALSE;
+		return FALSE;
+	}
 	
-	return g_bUseOpenGL;
+	gdk_gl_context_set_allowed_apis (context, GDK_GL_API_GLES);
+	gdk_gl_context_set_required_version (context, 2, 0);
+	g_bUseOpenGL = gdk_gl_context_realize (context, &err);
+	if (!g_bUseOpenGL)
+	{
+		cd_warning ("Error creating OpenGL context:\n\t%s", err->message);
+		g_error_free (err);
+		g_object_unref (context);
+		return FALSE;
+	}
+	else s_pContext = context;
+	
+	return TRUE;
 }
 
 void gldi_gl_backend_deactivate (void)
 {
-	if (g_bUseOpenGL && s_backend.stop)
-		s_backend.stop ();
+	if (g_bUseOpenGL)
+	{
+		g_object_unref (s_pContext);
+		s_pContext = NULL;
+	}
 	g_bUseOpenGL = FALSE;
 }
 
-void gldi_gl_backend_force_indirect_rendering (void)
+gboolean gldi_gl_offscreen_context_make_current (void)
 {
-	if (g_bUseOpenGL)
-		g_openglConfig.bIndirectRendering = TRUE;
+	if (s_pContext)
+	{
+		gdk_gl_context_make_current (s_pContext);
+		return TRUE; //!! TODO: no error checking?
+	}
+	return FALSE;
 }
+
+gchar *gldi_gl_get_version (void)
+{
+	if (!g_bUseOpenGL) return NULL;
+	g_return_val_if_fail (s_pContext != NULL, NULL);
+	
+	int major, minor;
+	gdk_gl_context_get_version (s_pContext, &major, &minor);
+	GdkGLAPI api = gdk_gl_context_get_api (s_pContext);
+	return g_strdup_printf ("OpenGL%s %d.%d", api == GDK_GL_API_GLES ? " ES" : "", major, minor);
+}
+
+static GLuint _compile_shader (const char *src, size_t len, int iType, const char *fn)
+{
+	GLint len2 = 0;
+	if (len)
+	{
+		cd_return_val_if_fail (len < INT_MAX, 0);
+		len2 = (GLint)len;
+	}
+	
+	GLuint ret = glCreateShader (iType);
+	glShaderSource (ret, 1, &src, len ? &len2 : NULL);
+	glCompileShader (ret);
+	
+	int st;
+	glGetShaderiv (ret, GL_COMPILE_STATUS, &st);
+	if (st == GL_FALSE)
+	{
+		int len;
+		glGetShaderiv (ret, GL_INFO_LOG_LENGTH, &len);
+		char *tmp = g_new (char, len);
+		glGetShaderInfoLog (ret, len, NULL, tmp);
+		if (fn) cd_warning ("Error compiling shader (%s):\n\t%s", fn, tmp);
+		else cd_warning ("Error compiling shader:\n\t%s", tmp);
+		g_free (tmp);
+		glDeleteShader (ret);
+		return 0;
+	}
+
+	return ret;
+}
+
+GLuint _create_program (GLuint vs, GLuint fs, gchar **err)
+{
+	GLuint pr = glCreateProgram ();
+	glAttachShader (pr, vs);
+	glAttachShader (pr, fs);
+	glLinkProgram (pr);
+
+	// Detach and delete shaders: program already contains them, no need to keep them around.
+	glDetachShader (pr, vs);
+	glDetachShader (pr, fs);
+	glDeleteShader (vs);
+	glDeleteShader (fs);
+	
+	int st;
+	glGetProgramiv (pr, GL_LINK_STATUS, &st);
+	if (st == GL_FALSE)
+	{
+		int len;
+		glGetProgramiv (pr, GL_INFO_LOG_LENGTH, &len);
+		char *tmp = g_new (char, len);
+		glGetProgramInfoLog (pr, len, NULL, tmp);
+		*err = tmp;
+		glDeleteProgram (pr);
+		return 0;
+	}
+	
+	return pr;
+}
+
+GLuint gldi_gl_create_program (const char *cVertexShader, size_t uVLen, const char *cFragmentShader, size_t uFLen)
+{
+	GLuint vs = _compile_shader (cVertexShader, uVLen, GL_VERTEX_SHADER, NULL);
+	if (!vs) return 0; // warning already shown
+	GLuint fs = _compile_shader (cFragmentShader, uFLen, GL_FRAGMENT_SHADER, NULL);
+	if (!fs)
+	{
+		glDeleteShader (vs);
+		return 0;
+	}
+	
+	char *err = NULL;
+	GLuint ret = _create_program (vs, fs, &err); // fs and vs are deleted here
+	if (!ret)
+	{
+		cd_warning ("Error linking OpenGL program:\n\t%s", err);
+		g_free (err);
+	}
+	
+	return ret;
+}
+
+
+static void *_open_shader_src (const char *fn, size_t *len)
+{
+	int f = open (fn, O_CLOEXEC | O_RDONLY);
+	if (f == -1)
+	{
+		cd_warning ("Cannot open shader source file: %s", fn);
+		return NULL;
+	}
+	
+	struct stat st;
+	if (fstat (f, &st))
+	{
+		cd_warning ("Cannot stat shader source file: %s", fn);
+		close (f);
+		return NULL;
+	}
+	
+	*len = st.st_size;
+	
+	void *ret = mmap (NULL, st.st_size, PROT_READ, MAP_SHARED, f, 0);
+	close (f);
+	return ret;
+}
+
+GLuint gldi_gl_create_program_from_files (const char *cVertexShaderFn, const char *cFragmentShaderFn)
+{
+	size_t vlen, flen;
+	GLuint ret = 0;
+	void *vert_source = _open_shader_src (cVertexShaderFn, &vlen);
+	void *frag_source = _open_shader_src (cFragmentShaderFn, &flen);
+	if (! (vert_source && frag_source)) goto out; // warning already shown
+	
+	GLuint vs = _compile_shader ((const char*)vert_source, vlen, GL_VERTEX_SHADER, cVertexShaderFn);
+	if (!vs) goto out; // warning already shown
+	GLuint fs = _compile_shader ((const char*)frag_source, flen, GL_FRAGMENT_SHADER, cFragmentShaderFn);
+	if (!fs)
+	{
+		glDeleteShader (vs);
+		goto out;
+	}
+	
+	char *err = NULL;
+	ret = _create_program (vs, fs, &err); // fs and vs are deleted here
+	if (!ret)
+	{
+		cd_warning ("Error linking OpenGL program (sources: %s -- %s):\n\t%s", cVertexShaderFn, cFragmentShaderFn, err);
+		g_free (err);
+	}
+	
+out:
+	if (vert_source) munmap (vert_source, vlen);
+	if (frag_source) munmap (frag_source, flen);
+	
+	return ret;
+}
+
+
+
+
+/**********************************************************************/
 
 static inline gint _get_scale_factor (GldiContainer *pContainer)
 {
@@ -112,7 +303,7 @@ void gldi_gl_container_set_perspective_view (GldiContainer *pContainer)
 	gint scale = _get_scale_factor (pContainer);
 	
 	_set_perspective_view (w, h, scale);
-	pContainer->bPerspectiveView = TRUE;
+	// pContainer->bPerspectiveView = TRUE;
 }
 
 void gldi_gl_container_set_perspective_view_for_icon (Icon *pIcon)
@@ -153,7 +344,7 @@ void gldi_gl_container_set_ortho_view (GldiContainer *pContainer)
 	gint scale = _get_scale_factor (pContainer);
 	
 	_set_ortho_view (w * scale, h * scale);
-	pContainer->bPerspectiveView = FALSE;
+	// pContainer->bPerspectiveView = FALSE;
 }
 
 void gldi_gl_container_set_ortho_view_for_icon (Icon *pIcon)
@@ -173,12 +364,6 @@ gboolean gldi_gl_container_make_current (GldiContainer *pContainer)
 	return FALSE;
 }
 
-gboolean gldi_gl_offscreen_context_make_current (void)
-{
-	if (s_backend.offscreen_make_current)
-		return s_backend.offscreen_make_current ();
-	return FALSE;
-}
 
 static void _apply_desktop_background (GldiContainer *pContainer)
 {
@@ -268,101 +453,6 @@ void gldi_gl_container_end_draw (GldiContainer *pContainer)
 		s_backend.container_end_draw (pContainer);
 }
 
-
-static void _post_initialize_opengl_backend (void);  // initialisation necessitant un contexte opengl.
-void gldi_gl_init_opengl_context ()
-{
-	if (!s_bInitialized) _post_initialize_opengl_backend ();
-	
-	//g_print ("INIT OPENGL ctx\n");
-	glClearColor (0.0f, 0.0f, 0.0f, 0.0f);
-	glClearDepth (1.0f);
-	glClearStencil (0);
-	glHint (GL_LINE_SMOOTH_HINT, GL_NICEST);
-	
-	/// a tester ...
-	///if (g_bEasterEggs)
-	///	glEnable (GL_MULTISAMPLE_ARB);
-	
-	// set once and for all
-	glTexEnvi (GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);  // GL_MODULATE / GL_DECAL /  GL_BLEND
-	glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-	glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-	glTexParameteri (GL_TEXTURE_2D,
-		GL_TEXTURE_MIN_FILTER,
-		g_bEasterEggs ? GL_LINEAR_MIPMAP_LINEAR : GL_LINEAR);
-	if (g_bEasterEggs)
-		glTexParameteri(GL_TEXTURE_2D, GL_GENERATE_MIPMAP, GL_TRUE);
-	glTexParameteri (GL_TEXTURE_2D,
-		GL_TEXTURE_MAG_FILTER,
-		GL_LINEAR);
-}
-
-// TODO: remove that when Mesa 10.1 will be used by most people
-static gboolean _is_blacklisted (const gchar *cVersion, const gchar *cVendor, const gchar *cRenderer)
-{
-	cd_return_val_if_fail (cVersion && cVendor && cRenderer, FALSE);
-	if (strstr (cRenderer, "Mesa DRI Intel(R) Ivybridge Mobile") != NULL
-	    && (strstr (cVersion, "Mesa 9") != NULL // affect all versions <= 10.0
-	        || strstr (cVersion, "Mesa 10.0") != NULL)
-	    && strstr (cVendor, "Intel Open Source Technology Center") != NULL)
-	{
-		cd_warning ("This card is blacklisted due to a bug with your video drivers: Intel 4000 HD Ivybridge Mobile.\n Please install Mesa >= 10.1");
-		return TRUE;
-	}
-	return FALSE;
-}
-
-static gboolean _check_gl_extension (const char *extName)
-{
-	const char *glExtensions = (const char *) glGetString (GL_EXTENSIONS);
-	return cairo_dock_string_contains (glExtensions, extName, " ");
-}
-
-static void _post_initialize_opengl_backend (void)  // initialisation necessitant un contexte opengl.
-{
-	s_bInitialized = TRUE;
-	g_openglConfig.bNonPowerOfTwoAvailable = _check_gl_extension ("GL_ARB_texture_non_power_of_two");
-	g_openglConfig.bFboAvailable = _check_gl_extension ("GL_EXT_framebuffer_object");
-	if (!g_openglConfig.bFboAvailable)
-		cd_warning ("No FBO support, some applets will be invisible if placed inside the dock.");
-	
-	g_openglConfig.bNonPowerOfTwoAvailable = _check_gl_extension ("GL_ARB_texture_non_power_of_two");
-	g_openglConfig.bAccumBufferAvailable = _check_gl_extension ("GL_SUN_slice_accum");
-	
-	GLfloat fMaximumAnistropy = 0.;
-	if (_check_gl_extension ("GL_EXT_texture_filter_anisotropic"))
-	{
-		glGetFloatv(GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT, &fMaximumAnistropy);
-		glTexParameterf (GL_TEXTURE_2D, GL_TEXTURE_MAX_ANISOTROPY_EXT, fMaximumAnistropy);
-	}
-
-	const gchar *cVersion  = (const gchar *) glGetString (GL_VERSION);
-	const gchar *cVendor   = (const gchar *) glGetString (GL_VENDOR);
-	const gchar *cRenderer = (const gchar *) glGetString (GL_RENDERER);
-
-	cd_message ("OpenGL config summary :\n - bNonPowerOfTwoAvailable : %d\n - bFboAvailable : %d\n - direct rendering : %d\n - bAccumBufferAvailable : %d\n - Anisotroy filtering level max : %.1f\n - OpenGL version: %s\n - OpenGL vendor: %s\n - OpenGL renderer: %s\n\n",
-		g_openglConfig.bNonPowerOfTwoAvailable,
-		g_openglConfig.bFboAvailable,
-		!g_openglConfig.bIndirectRendering,
-		g_openglConfig.bAccumBufferAvailable,
-		fMaximumAnistropy,
-		cVersion,
-		cVendor,
-		cRenderer);
-
-	// we need a context to use glGetString, this is why we did it now
-	if (! s_bForceOpenGL && _is_blacklisted (cVersion, cVendor, cRenderer))
-	{
-		cd_warning ("%s 'cairo-dock -o'\n"
-			" OpenGL Version: %s\n OpenGL Vendor: %s\n OpenGL Renderer: %s",
-			"The OpenGL backend will be deactivated. Note that you can force "
-			"this OpenGL backend by launching the dock with this command:",
-			cVersion, cVendor, cRenderer);
-		gldi_gl_backend_deactivate ();
-	}
-}
-
 void gldi_gl_container_init (GldiContainer *pContainer)
 {
 	if (g_bUseOpenGL && s_backend.container_init)
@@ -390,21 +480,3 @@ GLuint gldi_gl_texture_from_pixmap (Window Xid, Pixmap iBackingPixmap)
 }
 #endif
 
-const gchar *gldi_gl_get_backend_name ()
-{
-	return s_backend.name ? s_backend.name : "none";
-}
-
-void gldi_gl_manager_register_backend (GldiGLManagerBackend *pBackend)
-{
-	gpointer *ptr = (gpointer*)&s_backend;
-	gpointer *src = (gpointer*)pBackend;
-	gpointer *src_end = (gpointer*)(pBackend + 1);
-	while (src != src_end)
-	{
-		if (*src != NULL)
-			*ptr = *src;
-		src ++;
-		ptr ++;
-	}
-}
