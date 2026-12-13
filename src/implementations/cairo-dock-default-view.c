@@ -530,7 +530,7 @@ static void cd_render_opengl_default (CairoDock *pDock)
 	double fDockWidth;
 	double fFrameHeight = pDock->iDecorationsHeight + fLineWidth;
 	
-	double fDockOffsetX, fDockOffsetY;  // Offset du coin haut gauche du cadre.
+	double fDockOffsetX /*, fDockOffsetY*/;  // Offset du coin haut gauche du cadre.
 	GList *pFirstDrawnElement = pDock->icons;
 	if (pFirstDrawnElement == NULL)
 		return ;
@@ -551,12 +551,38 @@ static void cd_render_opengl_default (CairoDock *pDock)
 		fDockOffsetX += (pDock->iOffsetForExtend * (pDock->fAlign - .5) * 2);
 	}
 	
-	fDockOffsetY = pDock->iDecorationsHeight + 1.5 * fLineWidth;
+	// fDockOffsetY = floor (pDock->iDecorationsHeight + 1.5 * fLineWidth);
 	
 	fDockOffsetX = floor (fDockOffsetX);  // round values so that left and right edges are pixel-aligned
 	fDockWidth = floor (fDockWidth);
 	
 	double fDockMagnitude = cairo_dock_calculate_magnitude (pDock->iMagnitudeIndex);
+	
+	GldiColor bg_color, line_color;
+	gldi_style_color_get (GLDI_COLOR_BG, &bg_color);
+	gldi_style_color_get (GLDI_COLOR_LINE, &line_color);
+	
+	int scale = gtk_widget_get_scale_factor (pDock->container.pGLArea);
+	if (pDock->container.bIsHorizontal)
+	{
+		gldi_gl_draw_rectangle (fDockOffsetX * scale,
+			floor (pDock->container.bDirectionUp ? 0.0 : pDock->container.iHeight - fFrameHeight) * scale,
+			floor ((fDockWidth + 2*fRadius) * scale), floor (fFrameHeight * scale),
+			pDock->container.iWidth * scale, pDock->container.iHeight * scale,
+			round (fRadius * scale), round (fLineWidth * scale), &bg_color, &line_color);
+	}
+	else
+	{
+		gldi_gl_draw_rectangle (
+			floor (pDock->container.bDirectionUp ? pDock->container.iHeight - fFrameHeight : 0.0) * scale,
+			pDock->container.iWidth * scale - fDockOffsetX * scale - floor ((fDockWidth + 2*fRadius) * scale),
+			floor (fFrameHeight * scale), floor ((fDockWidth + 2*fRadius) * scale),
+			pDock->container.iHeight * scale, pDock->container.iWidth * scale,
+			round (fRadius * scale), round (fLineWidth * scale), &bg_color, &line_color);
+	}
+		
+		
+	/*
 	
 	//\_____________ On genere les coordonnees du contour.
 	const CairoDockGLPath *pFramePath = cairo_dock_generate_rectangle_path (fDockWidth, fFrameHeight, fRadius, myDocksParam.bRoundedBottomCorner);
@@ -568,14 +594,6 @@ static void cd_render_opengl_default (CairoDock *pDock)
 		fDockOffsetY - fFrameHeight/2,
 		0.);
 	
-	/*int i;
-	for (i = 0; i < pFramePath->iCurrentPt; i++)
-	{
-		pFramePath->pVertices[2*i] /= fDockWidth + fExtraWidth;
-		pFramePath->pVertices[2*i+1] /= fFrameHeight;
-	}
-	glScalef (fDockWidth + fExtraWidth, fFrameHeight, 1.);
-	cairo_dock_gl_path_set_extent (pFramePath, 1, 1);*/
 	cairo_dock_fill_gl_path (pFramePath, pDock->backgroundBuffer.iTexture);
 	
 	//\_____________ On trace le contour.
@@ -594,24 +612,9 @@ static void cd_render_opengl_default (CairoDock *pDock)
 	//\_____________ On dessine la ficelle.
 	if (myIconsParam.iStringLineWidth > 0)
 		cairo_dock_draw_string_opengl (pDock, myIconsParam.iStringLineWidth, FALSE, myIconsParam.bConstantSeparatorSize);
-	
+	*/
 	
 	//\_____________ On dessine les icones.
-	/**glEnable (GL_LIGHTING);  // pour indiquer a OpenGL qu'il devra prendre en compte l'eclairage.
-	glLightModelf (GL_LIGHT_MODEL_TWO_SIDE, 1.);
-	//glLightModeli(GL_LIGHT_MODEL_LOCAL_VIEWER, GL_TRUE);  // OpenGL doit considerer pour ses calculs d'eclairage que l'oeil est dans la scene (plus realiste).
-	GLfloat fGlobalAmbientColor[4] = {.0, .0, .0, 0.};
-	glLightModelfv(GL_LIGHT_MODEL_AMBIENT, fGlobalAmbientColor);  // on definit la couleur de la lampe d'ambiance.
-	glEnable (GL_LIGHT0);  // on allume la lampe 0.
-	GLfloat fAmbientColor[4] = {.1, .1, .1, 1.};
-	//glLightfv (GL_LIGHT0, GL_AMBIENT, fAmbientColor);
-	GLfloat fDiffuseColor[4] = {.8, .8, .8, 1.};
-	glLightfv (GL_LIGHT0, GL_DIFFUSE, fDiffuseColor);
-	GLfloat fSpecularColor[4] = {.9, .9, .9, 1.};
-	glLightfv (GL_LIGHT0, GL_SPECULAR, fSpecularColor);
-	glLightf (GL_LIGHT0, GL_SPOT_EXPONENT, 10.);
-	GLfloat fDirection[4] = {.3, .0, -.8, 0.};  // le dernier 0 <=> direction.
-	glLightfv(GL_LIGHT0, GL_POSITION, fDirection);*/
 	
 	pFirstDrawnElement = cairo_dock_get_first_drawn_element_linear (pDock->icons);
 	if (pFirstDrawnElement == NULL)
@@ -623,16 +626,15 @@ static void cd_render_opengl_default (CairoDock *pDock)
 	{
 		icon = ic->data;
 		
-		glPushMatrix ();
+		// glPushMatrix ();
 		if (myIconsParam.iSeparatorType != CAIRO_DOCK_NORMAL_SEPARATOR && icon->cFileName == NULL && GLDI_OBJECT_IS_SEPARATOR_ICON (icon))
-			_cairo_dock_draw_separator_opengl (icon, pDock, fDockMagnitude);
+			; //_cairo_dock_draw_separator_opengl (icon, pDock, fDockMagnitude);
 		else
 			cairo_dock_render_one_icon_opengl (icon, pDock, fDockMagnitude, TRUE);
-		glPopMatrix ();
+		// glPopMatrix ();
 		
 		ic = cairo_dock_get_next_element (ic, pDock->icons);
 	} while (ic != pFirstDrawnElement);
-	//glDisable (GL_LIGHTING);
 }
 
 
