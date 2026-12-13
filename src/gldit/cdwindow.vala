@@ -41,10 +41,15 @@ public class CDWindow : Gtk.Window {
 	}
 	
 	public override void snapshot (Gtk.Snapshot snapshot) {
-		var rect = Graphene.Rect();
-		rect.init(0.0f, 0.0f, get_width(), get_height());
-		var ctx = snapshot.append_cairo(rect);
-		draw(ctx);
+		var child = get_child();
+		if (child != null) child.snapshot(snapshot);
+		else
+		{
+			var rect = Graphene.Rect();
+			rect.init(0.0f, 0.0f, get_width(), get_height());
+			var ctx = snapshot.append_cairo(rect);
+			draw(ctx);
+		}
 	}
 }
 
