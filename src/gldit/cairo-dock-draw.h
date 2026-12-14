@@ -100,9 +100,10 @@ void cairo_dock_draw_icon_reflect_cairo (Icon *icon, GldiContainer *pContainer, 
 *@param pDock the dock containing the icon.
 *@param pCairoContext a context on the dock, not altered by the function.
 */
-void cairo_dock_draw_icon_cairo (Icon *icon, CairoDock *pDock, cairo_t *pCairoContext);
+void cairo_dock_draw_icon_cairo (Icon *icon, CairoDock *pDock, cairo_t *pCairoContext, const CairoIconRenderParams *pars);
 
-gboolean cairo_dock_render_icon_notification (gpointer pUserData, Icon *pIcon, CairoDock *pDock, gboolean *bHasBeenRendered, cairo_t *pCairoContext);
+gboolean cairo_dock_render_icon_notification (gpointer pUserData, Icon *pIcon, CairoDock *pDock, gboolean *bHasBeenRendered,
+	cairo_t *pCairoContext, const CairoIconRenderParams *pars);
 
 /** Draw an icon, according to its current parameters : position, transparency, reflect, rotation, stretching. Also draws its indicators, label, and quick-info. It generates a CAIRO_DOCK_RENDER_ICON notification.
 *@param icon the icon to draw.

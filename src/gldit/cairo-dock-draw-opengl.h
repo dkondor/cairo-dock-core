@@ -53,17 +53,9 @@ void cairo_dock_set_container_orientation_opengl (GldiContainer *pContainer);
 
 void cairo_dock_draw_icon_reflect_opengl (Icon *pIcon, CairoDock *pDock);
 
-void cairo_dock_draw_icon_opengl (Icon *pIcon, CairoDock *pDock);
+void cairo_dock_draw_icon_opengl (Icon *pIcon, CairoDock *pDock, const CairoIconRenderParams *pars);
 
 void cairo_dock_translate_on_icon_opengl (Icon *icon, GldiContainer *pContainer, double fDockMagnitude);
-
-/** Draw an icon, according to its current parameters : position, transparency, reflect, rotation, stretching. Also draws its indicators, label, and quick-info. It generates a CAIRO_DOCK_RENDER_ICON notification.
-*@param icon the icon to draw.
-*@param pDock the dock containing the icon.
-*@param fDockMagnitude current magnitude of the dock.
-*@param bUseText TRUE to draw the labels.
-*/
-void cairo_dock_render_one_icon_opengl (Icon *icon, CairoDock *pDock, double fDockMagnitude, gboolean bUseText);
 
 void cairo_dock_render_hidden_dock_opengl (CairoDock *pDock);
 
