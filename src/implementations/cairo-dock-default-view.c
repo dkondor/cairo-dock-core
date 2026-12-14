@@ -630,7 +630,7 @@ static void cd_render_opengl_default (CairoDock *pDock)
 		if (myIconsParam.iSeparatorType != CAIRO_DOCK_NORMAL_SEPARATOR && icon->cFileName == NULL && GLDI_OBJECT_IS_SEPARATOR_ICON (icon))
 			; //_cairo_dock_draw_separator_opengl (icon, pDock, fDockMagnitude);
 		else
-			cairo_dock_render_one_icon_opengl (icon, pDock, fDockMagnitude, TRUE);
+			cairo_dock_render_one_icon (icon, pDock, NULL, fDockMagnitude, TRUE);
 		// glPopMatrix ();
 		
 		ic = cairo_dock_get_next_element (ic, pDock->icons);

@@ -86,6 +86,52 @@ struct _CairoIconsParam {
 	gdouble fExtraScale;
 	};
 
+
+/**
+ * Helper structure to collect the 2D rendering parameters for an icon.
+ * Positioning and size information is propagated here, no additional state tracking is used.
+ * 
+ * Rendering takes place in the following steps:
+ * 1. cairo_dock_render_one_icon () is called (with pCairoContext == NULL in the case of OpenGL).
+ * 2. This function calculates the base position of and icon and fills out x, y, w, h, rot_orig; this includes:
+ *   - the icon's position as set by the dock renderer
+ *   - zoom effect applied
+ *   - folding / unfolding effect applied
+ *   - glide effect applied
+ * 3. It applies any additional scaling to sx and sy ("Extra icon scale" parameter), sets all other members to zero
+ * 4. It sets vp_w and vp_h based on the size of the dock's container (TODO: is there a case when we're not rendering to the dock directly?)
+ * 5. NOTIFICATION_PRE_RENDER_ICON is emitted; this is used by subscribers to:
+ *   5.1. Adjust parameters (dx, dy, sx, sy and rot_extra) for simple effects -- connect with GLDI_RUN_FIRST
+ *   5.2. Render any background -- connect with GLDI_RUN_AFTER; depending on the type of background effect,
+ *        these can be rendered in the original box (x, y, w, h and rot_orig), or with taking into account the additional transformations
+ * 6. NOTIFICATION_RENDER_ICON is emitted; this is used by subscribers to:
+ *   6.1. Actually render the icon -- connect with GLDI_RUN_FIRST. This should be done only once (use the bHasBeenRendered parameter).
+ *        If no plugin takes over the rendering, it will be done by the core by simply copying the icon's surface with the transformations applied.
+ *   6.2. Render any overlays -- connect with GLDI_RUN_AFTER, so these go above the icon.
+ * 7. Additional, core overlays are drawn with cairo_dock_draw_icon_overlays_cairo() / cairo_dock_draw_icon_overlays_opengl()
+ *    TODO: move this to be part of the NOTIFICATION_RENDER_ICON notification?
+ * 8. The icon's label is rendered in the standard position (above or next to the icon) if necessary
+ *    (if visible and if not done by the dock renderer).
+ * 
+ * Note: transparency is not currently tracked; renderers should just take into account icon->fAlpha directly.
+ */
+struct _CairoIconRenderParams {
+	/// lower left corner coordinates, in logical pixels, real orientation
+	double x, y;
+	/// size of the box allocated for the icon, in logical pixels
+	double w, h;
+	/// rotation in the x-y plane, in radians
+	double rot_orig;
+	/// additional offset to apply (in logical pixels)
+	double dx, dy;
+	/// additional scaling to apply (relative)
+	double sx, sy;
+	/// additional rotation in the x-y plane, in radians
+	double rot_extra;
+	/// size of the viewport in which rendering takes place (needed for OpenGL), in device ("real") pixels
+	int vp_w, vp_h;
+};
+
 /// signals
 typedef enum {
 	/// notification called when an icon's sub-dock is starting to (un)fold. data : {Icon}

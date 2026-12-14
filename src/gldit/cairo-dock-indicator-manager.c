@@ -57,8 +57,10 @@ static CairoDockImageBuffer s_indicatorBuffer;
 static CairoDockImageBuffer s_activeIndicatorBuffer;
 static CairoDockImageBuffer s_classIndicatorBuffer;
 
-static gboolean cairo_dock_pre_render_indicator_notification (gpointer pUserData, Icon *icon, CairoDock *pDock, cairo_t *pCairoContext);
-static gboolean cairo_dock_render_indicator_notification (gpointer pUserData, Icon *icon, CairoDock *pDock, gboolean *bHasBeenRendered, cairo_t *pCairoContext);
+static gboolean cairo_dock_pre_render_indicator_notification (gpointer pUserData, Icon *icon, CairoDock *pDock,
+	cairo_t *pCairoContext, const CairoIconRenderParams *pars);
+static gboolean cairo_dock_render_indicator_notification (gpointer pUserData, Icon *icon, CairoDock *pDock, gboolean *bHasBeenRendered,
+	cairo_t *pCairoContext, const CairoIconRenderParams *pars);
 
 
   /////////////////
@@ -267,9 +269,13 @@ static inline gboolean _active_indicator_is_visible (Icon *icon)
 	return bIsActive;
 }
 
-static gboolean cairo_dock_pre_render_indicator_notification (G_GNUC_UNUSED gpointer pUserData, Icon *icon, CairoDock *pDock, cairo_t *pCairoContext)
+static gboolean cairo_dock_pre_render_indicator_notification (G_GNUC_UNUSED gpointer pUserData, Icon *icon, CairoDock *pDock,
+	cairo_t *pCairoContext, const CairoIconRenderParams *pars)
 {
 	gboolean bIsActive = (myIndicatorsParam.bActiveIndicatorAbove ? FALSE : _active_indicator_is_visible (icon));
+	
+	//!! TODO !!
+	return GLDI_NOTIFICATION_LET_PASS;
 	
 	if (pCairoContext != NULL)
 	{
@@ -298,9 +304,13 @@ static gboolean cairo_dock_pre_render_indicator_notification (G_GNUC_UNUSED gpoi
 	return GLDI_NOTIFICATION_LET_PASS;
 }
 
-static gboolean cairo_dock_render_indicator_notification (G_GNUC_UNUSED gpointer pUserData, Icon *icon, CairoDock *pDock, G_GNUC_UNUSED gboolean *bHasBeenRendered, cairo_t *pCairoContext)
+static gboolean cairo_dock_render_indicator_notification (G_GNUC_UNUSED gpointer pUserData, Icon *icon, CairoDock *pDock,
+	G_GNUC_UNUSED gboolean *bHasBeenRendered, cairo_t *pCairoContext, const CairoIconRenderParams *pars)
 {
 	gboolean bIsActive = (myIndicatorsParam.bActiveIndicatorAbove ? _active_indicator_is_visible (icon) : FALSE);
+	
+	//!! TODO
+	return GLDI_NOTIFICATION_LET_PASS;
 	
 	if (pCairoContext != NULL)
 	{

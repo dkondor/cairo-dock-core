@@ -449,14 +449,17 @@ void cairo_dock_draw_icon_reflect_cairo (Icon *icon, GldiContainer *pContainer, 
 	}
 }
 
-void cairo_dock_draw_icon_cairo (Icon *icon, CairoDock *pDock, cairo_t *pCairoContext)
+void cairo_dock_draw_icon_cairo (Icon *icon, CairoDock *pDock, cairo_t *pCairoContext, const CairoIconRenderParams *pars)
 {
 	//\_____________________ On dessine l'icone.
 	if (icon->image.pSurface != NULL)
 	{
 		cairo_save (pCairoContext);
 		
-		cairo_dock_set_icon_scale_on_context (pCairoContext, icon, pDock->container.bIsHorizontal, 1., pDock->container.bDirectionUp);
+		cairo_translate (pCairoContext, pars->x + pars->dx + (1.0 - pars->sx) * pars->w * 0.5, pars->y + pars->dy + (1.0 - pars->sy) * pars->h * 0.5);
+		cairo_rotate (pCairoContext, pars->rot_orig + pars->rot_extra);
+		cairo_scale (pCairoContext, pars->w * pars->sx / icon->image.iWidth, pars->h * pars->sy / icon->image.iHeight);
+		
 		cairo_set_source_surface (pCairoContext, icon->image.pSurface, 0.0, 0.0);
 		if (icon->fAlpha == 1)
 			cairo_paint (pCairoContext);
@@ -465,11 +468,12 @@ void cairo_dock_draw_icon_cairo (Icon *icon, CairoDock *pDock, cairo_t *pCairoCo
 
 		cairo_restore (pCairoContext);
 	}
-	//\_____________________ On dessine son reflet.
-	cairo_dock_draw_icon_reflect_cairo (icon, CAIRO_CONTAINER (pDock), pCairoContext);
+	//\_____________________ On dessine son reflet. -- TODO !!
+	// cairo_dock_draw_icon_reflect_cairo (icon, CAIRO_CONTAINER (pDock), pCairoContext, pars);
 }
 
-gboolean cairo_dock_render_icon_notification (G_GNUC_UNUSED gpointer pUserData, Icon *icon, CairoDock *pDock, gboolean *bHasBeenRendered, cairo_t *pCairoContext)
+gboolean cairo_dock_render_icon_notification (G_GNUC_UNUSED gpointer pUserData, Icon *icon, CairoDock *pDock,
+	gboolean *bHasBeenRendered, cairo_t *pCairoContext, const CairoIconRenderParams *pars)
 {
 	if (*bHasBeenRendered)
 		return GLDI_NOTIFICATION_LET_PASS;
@@ -477,14 +481,14 @@ gboolean cairo_dock_render_icon_notification (G_GNUC_UNUSED gpointer pUserData, 
 	{
 		if (icon->image.pSurface != NULL)
 		{
-			cairo_dock_draw_icon_cairo (icon, pDock, pCairoContext);
+			cairo_dock_draw_icon_cairo (icon, pDock, pCairoContext, pars);
 		}
 	}
 	else
 	{
 		if (icon->image.iTexture != 0)
 		{
-			cairo_dock_draw_icon_opengl (icon, pDock);
+			cairo_dock_draw_icon_opengl (icon, pDock, pars);
 		}
 	}
 	
@@ -498,6 +502,21 @@ void cairo_dock_render_one_icon (Icon *icon, CairoDock *pDock, cairo_t *pCairoCo
 	double fRatio = pDock->container.fRatio;
 	gboolean bDirectionUp = pDock->container.bDirectionUp;
 	gboolean bIsHorizontal = pDock->container.bIsHorizontal;
+	
+	GdkSurface *window = gldi_container_get_gdk_window (CAIRO_CONTAINER (pDock));
+	int scale = window ? gdk_surface_get_scale_factor (window) : 1;
+	
+	CairoIconRenderParams pars = {0};
+	if (bIsHorizontal)
+	{
+		pars.vp_w = pDock->container.iWidth * scale;
+		pars.vp_h = pDock->container.iHeight * scale;
+	}
+	else
+	{
+		pars.vp_h = pDock->container.iWidth * scale;
+		pars.vp_w = pDock->container.iHeight * scale;
+	}
 	
 	if (CAIRO_DOCK_IS_APPLI (icon) && myTaskbarParam.fVisibleAppliAlpha != 0 && ! CAIRO_DOCK_ICON_TYPE_IS_APPLET (icon) && !(myTaskbarParam.iMinimizedWindowRenderType == 1 && icon->pAppli->bIsHidden))
 	{
@@ -528,9 +547,11 @@ void cairo_dock_render_one_icon (Icon *icon, CairoDock *pDock, cairo_t *pCairoCo
 		if (bDirectionUp)
 		{
 			if (bIsHorizontal)
-				cairo_translate (pCairoContext, 0., (1-fGlideScale)*icon->fHeight*icon->fScale);
+				pars.y += (1-fGlideScale)*icon->fHeight*icon->fScale;
+				// cairo_translate (pCairoContext, 0., (1-fGlideScale)*icon->fHeight*icon->fScale);
 			else
-				cairo_translate (pCairoContext, (1-fGlideScale)*icon->fHeight*icon->fScale, 0.);
+				pars.x += (1-fGlideScale)*icon->fHeight*icon->fScale;
+				// cairo_translate (pCairoContext, (1-fGlideScale)*icon->fHeight*icon->fScale, 0.);
 		}
 	}
 	else
@@ -538,34 +559,59 @@ void cairo_dock_render_one_icon (Icon *icon, CairoDock *pDock, cairo_t *pCairoCo
 	icon->fGlideScale = fGlideScale;
 	
 	if (bIsHorizontal)
-		cairo_translate (pCairoContext, icon->fDrawX + icon->fGlideOffset * icon->fWidth * icon->fScale * (icon->fGlideOffset < 0 ? fGlideScale : 1), icon->fDrawY);
+	{
+		pars.x += icon->fDrawX + icon->fGlideOffset * icon->fWidth * icon->fScale * (icon->fGlideOffset < 0 ? fGlideScale : 1);
+		pars.y += icon->fDrawY;
+		// cairo_translate (pCairoContext, icon->fDrawX + icon->fGlideOffset * icon->fWidth * icon->fScale * (icon->fGlideOffset < 0 ? fGlideScale : 1), icon->fDrawY);
+	}
 	else
-		cairo_translate (pCairoContext, icon->fDrawY, icon->fDrawX + icon->fGlideOffset * icon->fWidth * icon->fScale * (icon->fGlideOffset < 0 ? fGlideScale : 1));
+	{
+		pars.x += icon->fDrawY;
+		pars.y += icon->fDrawX + icon->fGlideOffset * icon->fWidth * icon->fScale * (icon->fGlideOffset < 0 ? fGlideScale : 1);
+		// cairo_translate (pCairoContext, icon->fDrawY, icon->fDrawX + icon->fGlideOffset * icon->fWidth * icon->fScale * (icon->fGlideOffset < 0 ? fGlideScale : 1));
+	}
 	
-	cairo_save (pCairoContext);
+	pars.w = icon->fWidth * icon->fWidthFactor * icon->fScale * icon->fGlideScale;
+	pars.h = icon->fHeight * icon->fHeightFactor * icon->fScale * icon->fGlideScale;
 	
+	if (myIconsParam.bConstantSeparatorSize && CAIRO_DOCK_ICON_TYPE_IS_SEPARATOR (icon))
+	{
+		pars.sx = 1.0 / icon->fScale; // we do not want to scale separators in this case
+		pars.sy = 1.0 / icon->fScale; // (but still keep their intended location)
+		if (bIsHorizontal)
+			pars.dy += icon->fHeightFactor * icon->fHeight * (icon->fScale - 1) * (bDirectionUp ? 0.5 : -0.5);
+		else pars.dx +=  icon->fWidthFactor * icon->fWidth * (icon->fScale - 1) * (bDirectionUp ? 0.5 : -0.5);
+	}
+	else
+	{
+		pars.sx = myIconsParam.fExtraScale;
+		pars.sy = myIconsParam.fExtraScale;
+	}
+	
+	// cairo_save (pCairoContext);
+/*	
 	cairo_translate (pCairoContext,
 		0.5 * (1.0 - myIconsParam.fExtraScale) * icon->fWidth * icon->fWidthFactor * icon->fScale,
 		0.5 * (1.0 - myIconsParam.fExtraScale) * icon->fHeight * icon->fHeightFactor * icon->fScale);
 	cairo_scale (pCairoContext, myIconsParam.fExtraScale, myIconsParam.fExtraScale);
+*/
 	
 	//\_____________________ On positionne l'icone.
-	if (icon->fOrientation != 0)
-		cairo_rotate (pCairoContext, icon->fOrientation);
+/*	if (icon->fOrientation != 0)
+		cairo_rotate (pCairoContext, icon->fOrientation); */
+	pars.rot_orig = icon->fOrientation;
 	
 	//\_____________________ On dessine l'icone.
 	gboolean bIconHasBeenDrawn = FALSE;
-	gldi_object_notify (&myIconObjectMgr, NOTIFICATION_PRE_RENDER_ICON, icon, pDock, pCairoContext);
-	gldi_object_notify (&myIconObjectMgr, NOTIFICATION_RENDER_ICON, icon, pDock, &bIconHasBeenDrawn, pCairoContext);
+	gldi_object_notify (&myIconObjectMgr, NOTIFICATION_PRE_RENDER_ICON, icon, pDock, pCairoContext, &pars);
+	gldi_object_notify (&myIconObjectMgr, NOTIFICATION_RENDER_ICON, icon, pDock, &bIconHasBeenDrawn, pCairoContext, &pars);
 	
-	cairo_restore (pCairoContext);  // retour juste apres la translation (fDrawX, fDrawY).
+	// cairo_restore (pCairoContext);  // retour juste apres la translation (fDrawX, fDrawY).
 	
 	//\_____________________ On dessine les etiquettes, avec un alpha proportionnel au facteur d'echelle de leur icone.
 	if (bUseText && icon->label.pSurface != NULL && icon->iHideLabel == 0
 	&& (icon->bPointed || (icon->fScale > 1.01 && ! myIconsParam.bLabelForPointedIconOnly)))  // 1.01 car sin(pi) = 1+epsilon :-/  //  && icon->iAnimationState < CAIRO_DOCK_STATE_CLICKED
 	{
-		cairo_save (pCairoContext);
-		
 		double fMagnitude;
 		if (myIconsParam.bLabelForPointedIconOnly || pDock->fMagnitudeMax == 0. || myIconsParam.fAmplitude == 0.)
 		{
@@ -582,22 +628,32 @@ void cairo_dock_render_one_icon (Icon *icon, CairoDock *pDock, cairo_t *pCairoCo
 		///int iLabelSize = myIconsParam.iLabelSize;
 		int gap = (myDocksParam.iDockLineWidth + myDocksParam.iFrameMargin) * (1 - pDock->fMagnitudeMax) + 1;  // gap between icon and label: let 1px between the icon or the dock's outline
 		//g_print ("%d / %d\n", icon->label.iHeight, myIconsParam.iLabelSize),
-		cairo_identity_matrix (pCairoContext);  // on positionne les etiquettes sur un pixels entier, sinon ca floute.
+		/* cairo_identity_matrix (pCairoContext);  // on positionne les etiquettes sur un pixels entier, sinon ca floute.
 		if (bIsHorizontal)
 			cairo_translate (pCairoContext, floor (icon->fDrawX + icon->fGlideOffset * icon->fWidth * icon->fScale * (icon->fGlideOffset < 0 ? fGlideScale : 1)), floor (icon->fDrawY));
 		else
 			cairo_translate (pCairoContext, floor (icon->fDrawY), floor (icon->fDrawX + icon->fGlideOffset * icon->fWidth * icon->fScale * (icon->fGlideOffset < 0 ? fGlideScale : 1)));
-		
-		double fOffsetX = (icon->fWidth * icon->fScale - icon->label.iWidth) / 2;
-		if (fOffsetX < - icon->fDrawX)  // l'etiquette deborde a gauche.
-			fOffsetX = - icon->fDrawX;
-		else if (icon->fDrawX + fOffsetX + icon->label.iWidth > iWidth)  // l'etiquette deborde a droite.
-			fOffsetX = iWidth - icon->label.iWidth - icon->fDrawX;
+		*/
+		double X = floor (pars.x);
+		double Y = floor (pars.y);
 		
 		if (bIsHorizontal)
 		{
-			cairo_dock_apply_image_buffer_surface_with_offset (&icon->label, pCairoContext,
-				floor (fOffsetX), floor (bDirectionUp ? - iLabelSize - gap : icon->fHeight * icon->fScale + gap), fMagnitude);
+			double fOffsetX = (pars.w - icon->label.iWidth) / 2;
+			if (fOffsetX < -X) fOffsetX = -X; // l'etiquette deborde a gauche.
+			else if (X + fOffsetX + icon->label.iWidth > pDock->container.iWidth) // l'etiquette deborde a droite.
+				fOffsetX = pDock->container.iWidth - icon->label.iWidth - X;
+			
+			X += floor (fOffsetX);
+			Y += floor (bDirectionUp ? - iLabelSize - gap : icon->fHeight * icon->fScale + gap);
+			
+			if (pCairoContext)
+			{
+				cairo_set_source_surface (pCairoContext, icon->label.pSurface, X, Y);
+				cairo_paint_with_alpha (pCairoContext, fMagnitude);
+			}
+			else gldi_gl_render_texture (icon->label.iTexture, X * scale, pars.vp_h - Y * scale - icon->label.iTexHeight,
+				icon->label.iTexWidth, icon->label.iTexHeight, pars.vp_w, pars.vp_h, fMagnitude);
 		}
 		else  // horizontal label on a vertical dock -> draw them next to the icon, vertically centered (like the Parabolic view)
 		{
@@ -606,32 +662,35 @@ void cairo_dock_render_one_icon (Icon *icon, CairoDock *pDock, cairo_t *pCairoCo
 				fMagnitude /= 3;
 			}
 			const int pad = 0;
-			double fY = icon->fDrawY;
+			double fY = pars.x;
 			int  iMaxWidth = (pDock->container.bDirectionUp ?
 				fY - gap - pad :
-				pDock->container.iHeight - (fY + icon->fHeight * icon->fScale + gap + pad));
+				pDock->container.iHeight - (fY + pars.w + gap + pad));
 			int iOffsetX = floor (bDirectionUp ? 
 				MAX (- iMaxWidth, - gap - pad - icon->label.iWidth):
-				icon->fHeight * icon->fScale + gap + pad);
-			int iOffsetY = floor (icon->fWidth * icon->fScale/2 - icon->label.iHeight/2);
+				pars.w + gap + pad);
+			int iOffsetY = floor (pars.h/2.0 - icon->label.iHeight/2.0);
 			if (icon->label.iWidth < iMaxWidth)
 			{
-				cairo_dock_apply_image_buffer_surface_with_offset (&icon->label, pCairoContext,
-					iOffsetX,
-					iOffsetY,
-					fMagnitude);
+				if (pCairoContext) cairo_dock_apply_image_buffer_surface_with_offset (
+					&icon->label, pCairoContext, X + iOffsetX, Y + iOffsetY, fMagnitude);
+				else gldi_gl_render_texture (icon->label.iTexture, (X + iOffsetX) * scale, pars.vp_h - (Y + iOffsetY) * scale - icon->label.iTexHeight,
+					icon->label.iTexWidth, icon->label.iTexHeight, pars.vp_w, pars.vp_h, fMagnitude);
 			}
 			else
 			{
-				cairo_dock_apply_image_buffer_surface_with_offset_and_limit (&icon->label, pCairoContext, iOffsetX, iOffsetY, fMagnitude, iMaxWidth);
+				if (pCairoContext)
+					cairo_dock_apply_image_buffer_surface_with_offset_and_limit (&icon->label, pCairoContext,
+						X + iOffsetX, Y + iOffsetY, fMagnitude, iMaxWidth);
+				else gldi_gl_render_texture (icon->label.iTexture, (X + iOffsetX) * scale, pars.vp_h - (Y + iOffsetY) * scale - icon->label.iTexHeight,
+					icon->label.iTexWidth, icon->label.iTexHeight, pars.vp_w, pars.vp_h, fMagnitude); //!! TODO: cut the texture !!
 			}
 		}
-		
-		cairo_restore (pCairoContext);  // retour juste apres la translation (fDrawX, fDrawY).
 	}
 	
 	//\_____________________ Draw the overlays on top of that.
-	cairo_dock_draw_icon_overlays_cairo (icon, fRatio, pCairoContext);
+	if (pCairoContext) cairo_dock_draw_icon_overlays_cairo (icon, fRatio, pCairoContext);
+	//!! TODO: OpenGL overlays
 }
 
 

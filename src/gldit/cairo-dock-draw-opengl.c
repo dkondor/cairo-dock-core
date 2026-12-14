@@ -35,6 +35,7 @@
 #include "cairo-dock-opengl-priv.h"
 
 #include "cairo-dock-draw-opengl.h"
+#include "cairo-dock-draw.h" // cairo_dock_render_one_icon
 
 #include "texture-gradation.h"
 #define RADIAN (G_PI / 180.0)  // Conversion Radian/Degres
@@ -480,24 +481,21 @@ void cairo_dock_draw_icon_reflect_opengl (Icon *pIcon, CairoDock *pDock)
 	}
 }
 
-void cairo_dock_draw_icon_opengl (Icon *pIcon, CairoDock *pDock)
+void cairo_dock_draw_icon_opengl (Icon *pIcon, CairoDock *pDock, const CairoIconRenderParams *pars)
 {
-	//\_____________________ On dessine l'icone.
-	double fSizeX, fSizeY;
-	cairo_dock_get_current_icon_size (pIcon, CAIRO_CONTAINER (pDock), &fSizeX, &fSizeY);
+	GdkSurface *window = gldi_container_get_gdk_window (CAIRO_CONTAINER (pDock));
+	int scale = window ? gdk_surface_get_scale_factor (window) : 1;
 	
-	_cairo_dock_enable_texture ();
-	if (pIcon->fAlpha == 1)
-		_cairo_dock_set_blend_pbuffer ();
-	else
-		_cairo_dock_set_blend_alpha ();
-	_cairo_dock_apply_texture_at_size_with_alpha (pIcon->image.iTexture, fSizeX, fSizeY, pIcon->fAlpha);
-	//if (g_strcmp0 (pIcon->cName, "Calculatrice") == 0)
-		//g_print ("%s: %.2f\n", pIcon->cName, pIcon->fAlpha);
-	//\_____________________ On dessine son reflet.
-	cairo_dock_draw_icon_reflect_opengl (pIcon, pDock);
+	//!! TODO: rotation
+	gldi_gl_render_texture (pIcon->image.iTexture,
+		round ((pars->x + pars->dx) * scale),
+		pars->vp_h - round ((pars->y + pars->dy + pars->h * pars->sy) * scale),
+		round (pars->w * pars->sx * scale),
+		round (pars->h * pars->sy * scale),
+		pars->vp_w, pars->vp_h, pIcon->fAlpha);
 	
-	_cairo_dock_disable_texture ();
+	//!! TODO: reflection
+	// cairo_dock_draw_icon_reflect_opengl (pIcon, pDock);
 }
 
 
@@ -555,234 +553,6 @@ void cairo_dock_translate_on_icon_opengl (Icon *icon, GldiContainer *pContainer,
 	else
 		glTranslatef ( (fY + icon->fHeight * icon->fScale * (1 - icon->fGlideScale/2)),  (fX), - icon->fHeight * fMaxScale);
 }
-
-
-/*********/
-void cairo_dock_render_one_icon_opengl (Icon *icon, CairoDock *pDock, double fDockMagnitude, gboolean bUseText)
-{
-	if (icon->image.iTexture == 0)
-		return ;
-	double fRatio = pDock->container.fRatio;
-	
-	int scale = gtk_widget_get_scale_factor (pDock->container.pGLArea);
-	int vp_w = pDock->container.iWidth * scale;
-	int vp_h = pDock->container.iHeight * scale;
-	
-/*	if (g_pGradationTexture[pDock->container.bIsHorizontal] == 0)
-	{
-		//g_pGradationTexture[pDock->container.bIsHorizontal] = cairo_dock_load_local_texture (pDock->container.bIsHorizontal ? "texture-gradation-vert.png" : "texture-gradation-horiz.png", GLDI_SHARE_DATA_DIR);
-		g_pGradationTexture[pDock->container.bIsHorizontal] = cairo_dock_create_texture_from_raw_data (gradationTex,
-			pDock->container.bIsHorizontal ? 1:48,
-			pDock->container.bIsHorizontal ? 48:1);
-		cd_debug ("g_pGradationTexture(%d) <- %d", pDock->container.bIsHorizontal, g_pGradationTexture[pDock->container.bIsHorizontal]);
-	} */
-	if (CAIRO_DOCK_IS_APPLI (icon) && myTaskbarParam.fVisibleAppliAlpha != 0 && ! GLDI_OBJECT_IS_APPLET_ICON (icon) && !(myTaskbarParam.iMinimizedWindowRenderType == 1 && icon->pAppli->bIsHidden))
-	{
-		double fAlpha = (icon->pAppli->bIsHidden ? MIN (1 - myTaskbarParam.fVisibleAppliAlpha, 1) : MIN (myTaskbarParam.fVisibleAppliAlpha + 1, 1));
-		if (fAlpha != 1)
-			icon->fAlpha = fAlpha;  // astuce bidon pour pas multiplier 2 fois.
-	}
-	
-	//\_____________________ On se place au centre de l'icone.
-	double fX=0, fY=0;
-	_compute_icon_coordinate (icon, CAIRO_CONTAINER (pDock), fDockMagnitude * pDock->fMagnitudeMax, &fX, &fY);
-	
-	// glPushMatrix ();
-	if (pDock->container.bIsHorizontal)
-	{
-		fY -= icon->fHeight * icon->fScale * (1 - icon->fGlideScale/2);
-		// glTranslatef (fX, fY - icon->fHeight * icon->fScale * (1 - icon->fGlideScale/2), - icon->fHeight * icon->fScale);
-	}
-	else
-	{
-		double tmp = fX;
-		fX = fY + icon->fHeight * icon->fScale * (1 - icon->fGlideScale/2);
-		fY = tmp;
-		// glTranslatef (fY + icon->fHeight * icon->fScale * (1 - icon->fGlideScale/2), fX, - icon->fHeight * icon->fScale);
-	}
-	
-	double fWidth = icon->fWidth * icon->fWidthFactor * icon->fScale * myIconsParam.fExtraScale;
-	double fHeight = icon->fHeight * icon->fHeightFactor * icon->fScale * myIconsParam.fExtraScale;
-	if (pDock->container.bIsHorizontal)
-	{
-		fX -= fWidth / 2;
-		fY -= fHeight / 2;
-	}
-	else
-	{
-		fY -= fWidth / 2;
-		fX -= fHeight / 2;
-	}
-	
-	
-	//\_____________________ On positionne l'icone.
-/*	glPushMatrix ();
-	if (myIconsParam.bConstantSeparatorSize && GLDI_OBJECT_IS_SEPARATOR_ICON (icon))
-	{
-		if (pDock->container.bIsHorizontal)
-		{
-			glTranslatef (0., (pDock->container.bDirectionUp ? icon->fHeight * (- icon->fScale + 1)/2 : icon->fHeight * (icon->fScale - 1)/2), 0.);
-		}
-		else
-		{
-			glTranslatef ((!pDock->container.bDirectionUp ? icon->fHeight * (- icon->fScale + 1)/2 : icon->fHeight * (icon->fScale - 1)/2), 0., 0.);
-		}
-	} */
-	
-//!!	glScalef (myIconsParam.fExtraScale, myIconsParam.fExtraScale, 1.);
-/*	if (icon->fOrientation != 0)
-	{
-		glTranslatef (-icon->fWidth * icon->fScale/2, icon->fHeight * icon->fScale/2, 0.);
-		glRotatef (-icon->fOrientation/G_PI*180., 0., 0., 1.);
-		glTranslatef (icon->fWidth * icon->fScale/2, -icon->fHeight * icon->fScale/2, 0.);
-	}*/
-/*	if (GLDI_OBJECT_IS_SEPARATOR_ICON (icon) && myIconsParam.bRevolveSeparator)
-	{
-		if (pDock->container.bIsHorizontal)
-		{
-			if (! pDock->container.bDirectionUp)
-			{
-				glScalef (1., -1., 1.);
-			}
-		}
-		else
-		{
-			glMatrixMode(GL_TEXTURE);
-			glRotatef (-90., 0., 0., 1.);
-			glMatrixMode (GL_MODELVIEW);
-			if (pDock->container.bDirectionUp)
-				glScalef (1., -1., 1.);
-		}
-	}
-	if (icon->iRotationX != 0)
-		glRotatef (icon->iRotationX, 1., 0., 0.);
-	if (icon->iRotationY != 0)
-		glRotatef (icon->iRotationY, 0., 1., 0.);
-	*/
-	
-	//\_____________________ On dessine l'icone.
-	
-	gldi_gl_render_texture (icon->image.iTexture, round (fX * scale), round (fY * scale), round (fWidth * scale), round (fHeight * scale), vp_w, vp_h, icon->fAlpha);
-	
-	/*
-	gboolean bIconHasBeenDrawn = FALSE;
-	gldi_object_notify (&myIconObjectMgr, NOTIFICATION_PRE_RENDER_ICON, icon, pDock, NULL);
-	gldi_object_notify (&myIconObjectMgr, NOTIFICATION_RENDER_ICON, icon, pDock, &bIconHasBeenDrawn, NULL);
-	
-	glPopMatrix ();  // retour juste apres la translation au milieu de l'icone.
-	
-	if (GLDI_OBJECT_IS_SEPARATOR_ICON (icon) && myIconsParam.bRevolveSeparator && !pDock->container.bIsHorizontal)
-	{
-		glMatrixMode(GL_TEXTURE);
-		glLoadIdentity ();
-		glMatrixMode (GL_MODELVIEW);
-	}
-	*/
-	
-	//\_____________________ Draw the overlays on top of that.
-	// cairo_dock_draw_icon_overlays_opengl (icon, fRatio);
-	
-	//\_____________________ On dessine les etiquettes, avec un alpha proportionnel au facteur d'echelle de leur icone.
-	// glPopMatrix ();  // retour au debut de la fonction.
-	if (bUseText && icon->label.iTexture != 0 && icon->iHideLabel == 0
-	&& (icon->bPointed || (icon->fScale > 1.01 && ! myIconsParam.bLabelForPointedIconOnly)))  // 1.01 car sin(pi) = 1+epsilon :-/  //  && icon->iAnimationState < CAIRO_DOCK_STATE_CLICKED
-	{
-		// glPushMatrix ();
-		
-		// _cairo_dock_enable_texture ();
-		// _cairo_dock_set_blend_over ();  // _cairo_dock_set_blend_alpha() makes the outline look bad when they have a light color :-/
-		double fMagnitude;
-		if (myIconsParam.bLabelForPointedIconOnly || pDock->fMagnitudeMax == 0. || myIconsParam.fAmplitude == 0.)
-		{
-			fMagnitude = fDockMagnitude;  // (icon->fScale - 1) / myIconsParam.fAmplitude / sin (icon->fPhase);  // sin (phi ) != 0 puisque fScale > 1.
-		}
-		else
-		{
-			fMagnitude = (icon->fScale - 1) / myIconsParam.fAmplitude;  /// il faudrait diviser par pDock->fMagnitudeMax ...
-			fMagnitude = pow (fMagnitude, myIconsParam.fLabelAlphaThreshold);
-			///fMagnitude *= (fMagnitude * myIconsParam.fLabelAlphaThreshold + 1) / (myIconsParam.fLabelAlphaThreshold + 1);
-		}
-		
-		int x, y;
-		
-		int gap = (myDocksParam.iDockLineWidth + myDocksParam.iFrameMargin) * (1 - pDock->fMagnitudeMax) + 1;  // gap between icon and label: let 1px between the icon or the dock's outline
-		
-		if (pDock->container.bIsHorizontal)
-		{
-			if (fX + icon->label.iWidth/2 > pDock->container.iWidth)  // l'etiquette deborde a droite.
-				fX = pDock->container.iWidth - icon->label.iWidth/2;
-			if (fX - icon->label.iWidth/2 < 0)  // l'etiquette deborde a gauche.
-				fX = icon->label.iWidth/2;
-			
-			x = round ((fX + fWidth / 2.0) * scale) - icon->label.iTexWidth / 2;
-			y = pDock->container.bDirectionUp ?
-					floor ((fY + fHeight + gap) * scale):
-					floor ((fY - gap) * scale);
-			/*
-			glTranslatef (floor (fX) + dx,
-				pDock->container.bDirectionUp ? 
-					floor (fY + icon->label.iHeight / 2) + gap + dy:
-					floor (fY - icon->fHeight * icon->fScale - icon->label.iHeight / 2) - gap - dy,
-				0.);*/
-			
-			gldi_gl_render_texture (icon->label.iTexture, x, y, icon->label.iTexWidth, icon->label.iTexHeight, vp_w, vp_h, fMagnitude);
-			
-			// _cairo_dock_set_alpha (fMagnitude);
-			// cairo_dock_apply_image_buffer_texture (&icon->label);
-		}
-		else  // horizontal label on a vertical dock -> draw them next to the icon, vertically centered (like the Parabolic view)
-		{
-			if (icon->pSubDock && gldi_container_is_visible (CAIRO_CONTAINER (icon->pSubDock)))
-			{
-				fMagnitude /= 3;
-			}
-			
-			const int pad = 0;
-			int iXStick = (pDock->container.bDirectionUp ? 
-				floor (fX - gap - pad) :  // right border
-				floor (fX + fWidth + gap + pad));  // left border
-			int iMaxWidth = (pDock->container.bDirectionUp ?
-				iXStick :
-				pDock->container.iHeight - iXStick) * scale;
-			
-			int w;
-			if (icon->label.iTexWidth > iMaxWidth)
-			{
-				w = iMaxWidth;
-				// dx = .5 * (w & 1);
-			}
-			else
-			{
-				w = icon->label.iTexWidth;
-			}
-			
-			gldi_gl_render_texture (icon->label.iTexture, (pDock->container.bDirectionUp ?
-					iXStick * scale - w : iXStick * scale), round (fY * scale),
-					icon->label.iTexWidth, icon->label.iTexHeight, vp_w, vp_h, fMagnitude);
-			
-			/*
-			glTranslatef ((pDock->container.bDirectionUp ? 
-					floor (iXStick - w/2) - dx :
-					floor (iXStick + w/2) + dx),
-				floor (fX) + dy,
-				0.);
-			
-			if (icon->label.iWidth > iMaxWidth)  // draw with an alpha gradation on the last part.
-			{
-				cairo_dock_apply_image_buffer_texture_with_limit (&icon->label, fMagnitude, iMaxWidth);
-			}
-			else
-			{
-				_cairo_dock_set_alpha (fMagnitude);
-				cairo_dock_apply_image_buffer_texture_with_offset (&icon->label, 0, 0);
-			}*/
-		}
-/*		_cairo_dock_disable_texture ();
-		
-		glPopMatrix (); */
-	}
-}
-
 
 void cairo_dock_render_hidden_dock_opengl (CairoDock *pDock)
 {
@@ -888,7 +658,7 @@ void cairo_dock_render_hidden_dock_opengl (CairoDock *pDock)
 			
 			glPushMatrix ();
 			icon->fAlpha = pDock->fPostHideOffset * pDock->fPostHideOffset;
-			cairo_dock_render_one_icon_opengl (icon, pDock, fDockMagnitude, TRUE);
+			cairo_dock_render_one_icon (icon, pDock, NULL, fDockMagnitude, TRUE);
 			glPopMatrix ();
 			icon->fDrawY = y;
 		}
