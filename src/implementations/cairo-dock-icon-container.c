@@ -138,34 +138,20 @@ static void _cairo_dock_draw_subdock_content_as_stack (Icon *pIcon, G_GNUC_UNUSE
 static void _cairo_dock_draw_subdock_content_as_stack_opengl (Icon *pIcon, G_GNUC_UNUSED GldiContainer *pContainer, int w, int h)
 {
 	//\______________ On dessine les 4 premieres icones du sous-dock en pile.
-	int i,k=0;
+	int i;
 	Icon *icon;
 	GList *ic;
+	
+	const int w2 = 0.8 * w;
+	const int h2 = 0.8 * h;
 	for (ic = pIcon->pSubDock->icons, i = 0; ic != NULL && i < 3; ic = ic->next)
 	{
 		icon = ic->data;
 		if (CAIRO_DOCK_ICON_TYPE_IS_SEPARATOR (icon) || icon->image.iTexture == 0)
 			continue;
+		if (i == 1 && ic->next == NULL) i = 2;
 		
-		switch (i)
-		{
-			case 0:
-				k = 1;
-			break;
-			case 1:
-				if (ic->next == NULL)
-					k = -1;
-				else
-					k = 0;
-			break;
-			case 2:
-				k = -1;
-			break;
-			default : break;
-		}
-		
-		glBindTexture (GL_TEXTURE_2D, icon->image.iTexture);
-		_cairo_dock_apply_current_texture_at_size_with_offset (w*.8, h*.8, -k*w/10, k*h/10);
+		gldi_gl_render_texture (icon->image.iTexture, i*w/10, i*h/10 + h2, w2, -h2, w, h, 1.0);
 		
 		i ++;
 	}
