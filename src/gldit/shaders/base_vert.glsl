@@ -1,12 +1,13 @@
-attribute vec4 position;
+attribute vec2 position;
 
-uniform vec4 square;
 uniform vec2 vp;
+uniform mat3 tr; // transform matrix: combination of scaling with the correct size, 2D rotations and translations
+
 varying vec2 texc;
 
 void main() {
-  vec2 c1 = (2.0 * square.xy + square.zw) / vp - 1.0;
-  gl_Position = vec4(c1, 0.0, 0.0) + position * vec4(square.zw / vp, 0.0, 1.0);
-  texc = (vec2(position.x, -1.0 * position.y) + 1.0) * 0.5;
+	vec3 x1 = tr * vec3(position, 1.0); // transformed xy points in viewport coordinate space + untransformed w (that we don't care about)
+	gl_Position = vec4(2.0 * x1.xy / vp - vec2(1.0, 1.0), 0.0, 1.0);
+	texc = (vec2(position.x, -1.0 * position.y) + 1.0) * 0.5;
 }
 
