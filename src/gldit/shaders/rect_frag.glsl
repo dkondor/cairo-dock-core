@@ -47,12 +47,11 @@ void main() {
 			}
 			else if (d > r - border - 0.5) {
 				float tmp = d - r + border + 0.5;
-				/* premultiplied alpha case: 
-				color.a = tmp * line_color.a + fill_color.a * (1.0 - tmp * line_color.a);
-				color.rgb = (tmp * line_color.a * line_color.rgb + fill_color.a * fill_color.rgb * (1.0 - tmp * line_color.a)) / color.a; 
-				*/
-				/* separate alpha case */
-				color = mix (fill_color, line_color, tmp); 
+				/* mix non-premultiplied colors, leave premultiplied alpha */
+				color.a = fill_color.a * (1.0 - line_color.a * tmp) + line_color.a * tmp;
+				color.rgb = (fill_color.rgb * fill_color.a * (1.0 - line_color.a * tmp) + line_color.rgb * line_color.a * tmp);
+				gl_FragColor = color;
+				return;
 			}
 		}
 		else color.a *= aa;
@@ -61,6 +60,6 @@ void main() {
 	{
 		color = line_color;
 	}
-	gl_FragColor = color;
+	gl_FragColor = vec4(color.rgb * color.a, color.a); // premultiply alpha
 }
 
