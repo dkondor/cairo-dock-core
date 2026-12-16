@@ -685,16 +685,11 @@ gboolean cairo_dock_begin_draw_icon (Icon *pIcon, gint iRenderingMode)
 	
 	if (r && iRenderingMode != 1)
 	{
-		if (g_pIconBackgroundBuffer.iTexture != 0
-		&& ! GLDI_OBJECT_IS_SEPARATOR_ICON (pIcon))
+		if (g_pIconBackgroundBuffer.iTexture != 0 && ! GLDI_OBJECT_IS_SEPARATOR_ICON (pIcon))
 		{
-			int iWidth, iHeight;
-			cairo_dock_get_icon_extent (pIcon, &iWidth, &iHeight);
-			_cairo_dock_enable_texture ();
-			_cairo_dock_set_blend_pbuffer ();
-			_cairo_dock_set_alpha (1.);
-			_cairo_dock_apply_texture_at_size (g_pIconBackgroundBuffer.iTexture, iWidth, iHeight);
-			_cairo_dock_disable_texture ();
+			gldi_gl_render_texture (g_pIconBackgroundBuffer.iTexture, 0, 0,
+				pIcon->image.iTexWidth, pIcon->image.iTexHeight,
+				pIcon->image.iTexWidth, pIcon->image.iTexHeight, 1.0);
 			pIcon->bNeedApplyBackground = FALSE;
 		}
 	}

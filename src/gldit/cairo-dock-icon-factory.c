@@ -322,15 +322,10 @@ void cairo_dock_draw_subdock_content_on_icon (Icon *pIcon, CairoDock *pDock)
 		if (! cairo_dock_begin_draw_icon (pIcon, 0))  // 0 <=> erase the current texture.
 			return ;
 		
-		_cairo_dock_set_blend_alpha ();
-		_cairo_dock_set_alpha (1.);
-		_cairo_dock_enable_texture ();
-		
 		//\______________ On dessine les 3 ou 4 premieres icones du sous-dock.
-		pRenderer->render_opengl (pIcon, CAIRO_CONTAINER (pDock), w, h);
+		pRenderer->render_opengl (pIcon, CAIRO_CONTAINER (pDock), pIcon->image.iTexWidth, pIcon->image.iTexHeight);
 		
 		//\______________ On finit le dessin.
-		_cairo_dock_disable_texture ();
 		cairo_dock_end_draw_icon (pIcon);
 	}
 	else if (pIcon->image.pSurface != NULL && pRenderer->render != NULL)  // dessin cairo
