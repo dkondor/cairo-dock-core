@@ -306,7 +306,7 @@ void gldi_gl_draw_rectangle (int x, int y, int w, int h, int vp_w, int vp_h, int
 	glUniformMatrix3fv (s_tr_r, 1, GL_FALSE, mat);
 	 
 	glUniform4f (s_fill_color_r, pFillColor->rgba.red, pFillColor->rgba.green, pFillColor->rgba.blue, pFillColor->rgba.alpha);
-	glUniform4f (s_line_color_r, pLineColor->rgba.red, pLineColor->rgba.green, pLineColor->rgba.blue, pLineColor->rgba.alpha);
+	if (lw > 0) glUniform4f (s_line_color_r, pLineColor->rgba.red, pLineColor->rgba.green, pLineColor->rgba.blue, pLineColor->rgba.alpha);
 	
 	glEnable (GL_BLEND);
 	glBlendFunc (GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
