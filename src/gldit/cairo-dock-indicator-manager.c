@@ -17,6 +17,7 @@
 * along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
+#define _GNU_SOURCE // apparently needed for M_PI_2
 #include <math.h>
 #include <string.h>
 #include <stdlib.h>
@@ -154,7 +155,7 @@ static void _cairo_dock_draw_class_indicator_opengl (Icon *icon, gboolean bIsHor
 	glPopMatrix ();
 }
 
-static void _cairo_dock_draw_appli_indicator (Icon *icon, CairoDock *pDock, cairo_t *pCairoContext)
+static void _cairo_dock_draw_appli_indicator (Icon *icon, CairoDock *pDock, cairo_t *pCairoContext, const CairoIconRenderParams *par)
 {
 	gboolean bIsHorizontal = pDock->container.bIsHorizontal;
 	gboolean bDirectionUp = pDock->container.bDirectionUp;
@@ -166,46 +167,127 @@ static void _cairo_dock_draw_appli_indicator (Icon *icon, CairoDock *pDock, cair
 	double h = s_indicatorBuffer.iHeight;
 	///double fMaxScale = cairo_dock_get_max_scale (pDock);
 	///double z = (myIndicatorsParam.bIndicatorOnIcon ? icon->fScale / fMaxScale : 1.) * fRatio;  // on divise par fMaxScale car l'indicateur est charge a la taille max des icones.
-	double z = icon->fWidth / w * (myIndicatorsParam.bIndicatorOnIcon ? icon->fScale : 1.) * myIndicatorsParam.fIndicatorRatio;
-	double fY = - _compute_delta_y (icon, myIndicatorsParam.fIndicatorDeltaY, myIndicatorsParam.bIndicatorOnIcon, pDock->container.bUseReflect);  // a 0, le bas de l'indicateur correspond au bas de l'icone.
+	double z = par->w / w * (myIndicatorsParam.bIndicatorOnIcon ? par->sx : 1.) * myIndicatorsParam.fIndicatorRatio;
+	// double fY = - _compute_delta_y (icon, myIndicatorsParam.fIndicatorDeltaY, myIndicatorsParam.bIndicatorOnIcon, pDock->container.bUseReflect);  // a 0, le bas de l'indicateur correspond au bas de l'icone.
 	
-	//\__________________ On place l'indicateur.
-	cairo_save (pCairoContext);
+	int x = par->x + par->w / 2;
+	int y = par->y + par->h / 2;
+	double rot = par->rot_orig;
+	if (myIndicatorsParam.bIndicatorOnIcon)
+	{
+		x += par->dx;
+		y += par->dy;
+		rot += par->rot_extra;
+	}
+	
 	if (bIsHorizontal)
 	{
-		cairo_translate (pCairoContext,
-			icon->fWidth * icon->fScale / 2 - w * z/2,
-			(bDirectionUp ?
-				icon->fHeight * icon->fHeightFactor * icon->fScale - h * z + fY :
-				- fY));
-		cairo_scale (pCairoContext,
-			z,
-			z);
+		if (bDirectionUp) rot += M_PI;
 	}
 	else
 	{
-		cairo_translate (pCairoContext,
-			(bDirectionUp ?
-				icon->fHeight * icon->fHeightFactor * icon->fScale - h * z + fY :
-				- fY),
-			icon->fWidth * icon->fScale / 2 - (w * z/2));
-		cairo_scale (pCairoContext,
-			z,
-			z);
+		if (bDirectionUp) rot += M_PI_2;
+		else rot -= M_PI_2;
 	}
 	
-	cairo_dock_draw_surface (pCairoContext, s_indicatorBuffer.pSurface, w, h, bDirectionUp, bIsHorizontal, 1.);
-	cairo_restore (pCairoContext);
+	double dh = (myIndicatorsParam.bIndicatorOnIcon) ?
+		(-0.5 * par->h * par->sy + myIndicatorsParam.fIndicatorDeltaY * par->h * par->sy) :
+		(-0.5 * par->h + myIndicatorsParam.fIndicatorDeltaY * par->h);
+		
+	double x2 = x - dh * sin (rot);
+	double y2 = y + dh * cos (rot);
+	
+	if (pCairoContext)
+	{
+		
+		cairo_save (pCairoContext);
+		cairo_translate (pCairoContext, x2, y2);
+		cairo_scale (pCairoContext, z, z);
+		cairo_rotate (pCairoContext, rot);
+		cairo_set_source_surface (pCairoContext, s_indicatorBuffer.pSurface, - 0.5 * w, - 0.5 * h);
+		cairo_paint (pCairoContext);
+	
+		cairo_restore (pCairoContext);
+	}
+	else
+	{
+		const int scale = par->scale;
+		gldi_gl_render_texture (s_indicatorBuffer.iTexture, x2 * scale - 0.5 * w * z * scale,
+			par->vp_h - y2 * scale - 0.5 * h * z * scale, z * w * scale, z * h * scale, par->vp_w, par->vp_h,
+			1.0, par->rot_orig);
+	}
+	return;
+	
+	//\__________________ On place l'indicateur.
+	if (bIsHorizontal)
+	{
+		x = par->x + par->w / 2 - w * z / 2;
+		if (myIndicatorsParam.bIndicatorOnIcon)
+		{
+			x += par->dx;
+			y = par->dy + myIndicatorsParam.fIndicatorDeltaY * par->h * par->sy +
+				icon->fDeltaYReflection / 2; //??
+		}
+		else y = -myIndicatorsParam.fIndicatorDeltaY * 
+			((pDock->container.bUseReflect ? par->h * myIconsParam.fReflectHeightRatio : 0.) /* + myDocksParam.iFrameMargin + .5*myDocksParam.iDockLineWidth */);
+		if (bDirectionUp) y += par->y + par->h * par->sy - h * z;
+		else y = par->y - y;
+	}
+	else
+	{
+		y = par->y + par->h / 2 - w * z / 2;
+		if (myIndicatorsParam.bIndicatorOnIcon)
+		{
+			x = par->dx + myIndicatorsParam.fIndicatorDeltaY * par->w * par->sx + 
+				icon->fDeltaYReflection / 2; //??
+			y += par->dy;
+		}
+		else x = myIndicatorsParam.fIndicatorDeltaY *
+			((pDock->container.bUseReflect ? par->w * myIconsParam.fReflectHeightRatio : 0.) /* + myDocksParam.iFrameMargin + .5*myDocksParam.iDockLineWidth*/);
+		if (bDirectionUp) x += par->x + par->w * par->sx - h * z;
+		else x = par->x - x;
+	}
+	
+	if (pCairoContext)
+	{
+		cairo_save (pCairoContext);
+		cairo_translate (pCairoContext, x, y);
+		cairo_scale (pCairoContext, z, z);
+		cairo_rotate (pCairoContext, par->rot_orig);
+		cairo_dock_draw_surface (pCairoContext, s_indicatorBuffer.pSurface, w, h, bDirectionUp, bIsHorizontal, 1.);
+		cairo_restore (pCairoContext);
+	}
+	else
+	{
+		if (bIsHorizontal)
+		{
+			int hh = round (z * h);
+			gldi_gl_render_texture (s_indicatorBuffer.iTexture, x, par->vp_h - y - hh, round (z * w), hh, par->vp_w, par->vp_h,
+				1.0, par->rot_orig);
+		}
+		else
+		{
+			int ww = round (z * w);
+			gldi_gl_render_texture (s_indicatorBuffer.iTexture, x, par->vp_h - y - ww, round (z * h), ww, par->vp_w, par->vp_h,
+				1.0, par->rot_orig + M_PI_2);
+		}
+	}
 }
-static void _cairo_dock_draw_active_window_indicator (cairo_t *pCairoContext, Icon *icon)
+static void _cairo_dock_draw_active_window_indicator (cairo_t *pCairoContext, Icon *icon, const CairoIconRenderParams *par)
 {
-	cairo_save (pCairoContext);
-	cairo_scale (pCairoContext,
-		icon->fWidth * icon->fWidthFactor / s_activeIndicatorBuffer.iWidth * icon->fScale,
-		icon->fHeight * icon->fHeightFactor / s_activeIndicatorBuffer.iHeight * icon->fScale);
-	cairo_set_source_surface (pCairoContext, s_activeIndicatorBuffer.pSurface, 0., 0.);
-	cairo_paint (pCairoContext);
-	cairo_restore (pCairoContext);
+	if (pCairoContext)
+	{
+		cairo_save (pCairoContext);
+		cairo_translate (pCairoContext, par->x, par->y);
+		cairo_scale (pCairoContext,
+			par->w / (double)s_activeIndicatorBuffer.iWidth,
+			par->h / (double)s_activeIndicatorBuffer.iHeight);
+		cairo_rotate (pCairoContext, par->rot_orig);
+		cairo_set_source_surface (pCairoContext, s_activeIndicatorBuffer.pSurface, 0., 0.);
+		cairo_paint (pCairoContext);
+		cairo_restore (pCairoContext);
+	}
+	else gldi_gl_render_texture (s_activeIndicatorBuffer.iTexture, par->x, par->vp_h - par->y - par->h, par->w, par->h, par->vp_w, par->vp_h, 1.0, par->rot_orig);
 }
 static void _cairo_dock_draw_class_indicator (cairo_t *pCairoContext, Icon *icon, gboolean bIsHorizontal, double fRatio, gboolean bDirectionUp)
 {
@@ -274,31 +356,28 @@ static gboolean cairo_dock_pre_render_indicator_notification (G_GNUC_UNUSED gpoi
 {
 	gboolean bIsActive = (myIndicatorsParam.bActiveIndicatorAbove ? FALSE : _active_indicator_is_visible (icon));
 	
-	//!! TODO !!
-	return GLDI_NOTIFICATION_LET_PASS;
-	
 	if (pCairoContext != NULL)
 	{
 		if (icon->bHasIndicator && ! myIndicatorsParam.bIndicatorAbove && s_indicatorBuffer.pSurface != NULL)
 		{
-			_cairo_dock_draw_appli_indicator (icon, pDock, pCairoContext);
+			_cairo_dock_draw_appli_indicator (icon, pDock, pCairoContext, pars);
 		}
 		
 		if (bIsActive && s_activeIndicatorBuffer.pSurface != NULL)
 		{
-			_cairo_dock_draw_active_window_indicator (pCairoContext, icon);
+			_cairo_dock_draw_active_window_indicator (pCairoContext, icon, pars);
 		}
 	}
 	else
 	{
-		if (icon->bHasIndicator && ! myIndicatorsParam.bIndicatorAbove)
+		if (icon->bHasIndicator && ! myIndicatorsParam.bIndicatorAbove && s_indicatorBuffer.iTexture)
 		{
-			_cairo_dock_draw_appli_indicator_opengl (icon, pDock);
+			_cairo_dock_draw_appli_indicator (icon, pDock, NULL, pars);
 		}
 		
-		if (bIsActive)
+		if (bIsActive && s_activeIndicatorBuffer.iTexture)
 		{
-			_cairo_dock_draw_active_window_indicator_opengl (icon, pDock, pDock->container.fRatio);
+			_cairo_dock_draw_active_window_indicator (NULL, icon, pars);
 		}
 	}
 	return GLDI_NOTIFICATION_LET_PASS;
@@ -309,18 +388,15 @@ static gboolean cairo_dock_render_indicator_notification (G_GNUC_UNUSED gpointer
 {
 	gboolean bIsActive = (myIndicatorsParam.bActiveIndicatorAbove ? _active_indicator_is_visible (icon) : FALSE);
 	
-	//!! TODO
-	return GLDI_NOTIFICATION_LET_PASS;
-	
 	if (pCairoContext != NULL)
 	{
 		if (bIsActive)
 		{
-			_cairo_dock_draw_active_window_indicator (pCairoContext, icon);
+			_cairo_dock_draw_active_window_indicator (pCairoContext, icon, pars);
 		}
 		if (icon->bHasIndicator && myIndicatorsParam.bIndicatorAbove && s_indicatorBuffer.pSurface != NULL)
 		{
-			_cairo_dock_draw_appli_indicator (icon, pDock, pCairoContext);
+			_cairo_dock_draw_appli_indicator (icon, pDock, pCairoContext, pars);
 		}
 		if (icon->pSubDock != NULL && icon->cClass != NULL && s_classIndicatorBuffer.pSurface != NULL && icon->pAppli == NULL)  // le dernier test est de la paranoia.
 		{
@@ -331,15 +407,11 @@ static gboolean cairo_dock_render_indicator_notification (G_GNUC_UNUSED gpointer
 	{
 		if (icon->bHasIndicator && myIndicatorsParam.bIndicatorAbove)
 		{
-			glPushMatrix ();
-//			glLoadIdentity();
-//			cairo_dock_translate_on_icon_opengl (icon, CAIRO_CONTAINER (pDock), 1.);
-			_cairo_dock_draw_appli_indicator_opengl (icon, pDock);
-			glPopMatrix ();
+			_cairo_dock_draw_appli_indicator (icon, pDock, NULL, pars);
 		}
 		if (bIsActive)
 		{
-			_cairo_dock_draw_active_window_indicator_opengl (icon, pDock, pDock->container.fRatio);
+			_cairo_dock_draw_active_window_indicator (NULL, icon, pars);
 		}
 		if (icon->pSubDock != NULL && icon->cClass != NULL && s_classIndicatorBuffer.iTexture != 0 && icon->pAppli == NULL)  // le dernier test est de la paranoia.
 		{
@@ -771,7 +843,7 @@ static void init (void)
 	gldi_object_register_notification (&myIconObjectMgr,
 		NOTIFICATION_PRE_RENDER_ICON,
 		(GldiNotificationFunc) cairo_dock_pre_render_indicator_notification,
-		GLDI_RUN_FIRST, NULL);
+		GLDI_RUN_AFTER, NULL);
 	gldi_object_register_notification (&myIconObjectMgr,
 		NOTIFICATION_RENDER_ICON,
 		(GldiNotificationFunc) cairo_dock_render_indicator_notification,
