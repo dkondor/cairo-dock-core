@@ -662,10 +662,9 @@ void cairo_dock_set_icons_geometry_for_window_manager (CairoDock *pDock)
 ////////////////////////////
 
 
-static gboolean _copy_texture_to_image_buffer (CairoDockImageBuffer *pImage, guint iTexWidth, guint iTexHeight,
-	guint iScale, GLuint iTexture)
+static gboolean _copy_texture_to_image_buffer (CairoDockImageBuffer *pImage, guint iTexWidth, guint iTexHeight, GLuint iTexture)
 {
-	if (!cairo_dock_begin_draw_image_buffer_opengl_full (pImage, NULL, 0, iScale)) // NULL: no container, render in a surfaceless GL context
+	if (!cairo_dock_begin_draw_image_buffer_opengl (pImage, NULL, 0))
 	{
 		cd_warning ("Cannot render to texture");
 		return FALSE;
@@ -676,26 +675,25 @@ static gboolean _copy_texture_to_image_buffer (CairoDockImageBuffer *pImage, gui
 		int iHeight = pImage->iTexHeight;
 		
 		// note: iTexWidth > 0 and iTexHeight > 0 if we got a valid texture
-		double sw = ((double)iWidth) / (iTexWidth * iScale);
-		double sh = ((double)iHeight) / (iTexHeight * iScale);
+		double sw = ((double)iWidth) / iTexWidth;
+		double sh = ((double)iHeight) / iTexHeight;
 		
-		int w, h;
+		int x = 0, y = 0, w, h;
 		if (sw < sh)
 		{
-			w = iWidth / iScale;
+			w = iWidth;
 			h = sw * iTexHeight;
+			y = (iHeight - h) / 2;
 		}
 		else
 		{
 			w = sh * iTexWidth;
-			h = iHeight / iScale;
+			h = iHeight;
+			x = (iWidth - w) / 2;
 		}
 		
-		_cairo_dock_enable_texture ();
-		_cairo_dock_set_blend_pbuffer ();
-		_cairo_dock_apply_texture_at_size (iTexture, w, h);
-		_cairo_dock_disable_texture ();
-		cairo_dock_end_draw_image_buffer_opengl (pImage, NULL); // NULL: no container
+		gldi_gl_render_texture (iTexture, x, y, w, h, iWidth, iHeight, 1.0);
+		cairo_dock_end_draw_image_buffer_opengl (pImage, NULL);
 	}
 	return TRUE;
 }
@@ -726,7 +724,7 @@ static void _grab_thumbnail_surface (Icon *icon)
 			if (!pAppli->thumbnail_image.iTexture) cd_warning ("Cannot create new icon texture");
 			else
 			{
-				if (!_copy_texture_to_image_buffer (&pAppli->thumbnail_image, iTexWidth, iTexHeight, iScale, iTexture))
+				if (!_copy_texture_to_image_buffer (&pAppli->thumbnail_image, iTexWidth, iTexHeight, iTexture))
 					cairo_dock_unload_image_buffer (&pAppli->thumbnail_image);
 			}
 			
@@ -766,7 +764,7 @@ static void _render_icon_thumbnail (Icon *icon)
 	{
 		// copy iThumbnailTexture to icon->image
 		bOpenGL = _copy_texture_to_image_buffer (&icon->image, icon->pAppli->thumbnail_image.iTexWidth,
-			icon->pAppli->thumbnail_image.iTexHeight, _get_icon_render_scale (icon), icon->pAppli->thumbnail_image.iTexture);
+			icon->pAppli->thumbnail_image.iTexHeight, icon->pAppli->thumbnail_image.iTexture);
 	}
 	else if (pAppli->thumbnail_image.pSurface)
 	{
