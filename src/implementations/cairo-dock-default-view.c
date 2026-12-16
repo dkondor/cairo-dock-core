@@ -101,32 +101,72 @@ static void cd_calculate_max_dock_size_default (CairoDock *pDock)
 }
 
 
-static void _draw_flat_separator (Icon *icon, CairoDock *pDock, cairo_t *pCairoContext, G_GNUC_UNUSED double fDockMagnitude)
+static void _draw_flat_separator (Icon *icon, CairoDock *pDock, cairo_t *pCairoContext)
 {
 	double fSizeX = icon->fWidth * icon->fScale, fSizeY = icon->fHeight;
-	cairo_set_operator (pCairoContext, CAIRO_OPERATOR_OVER);
 	
-	if (myIconsParam.bSeparatorUseDefaultColors)
-		gldi_style_colors_set_separator_color (pCairoContext);
-	else
-		gldi_color_set_cairo (pCairoContext, &myIconsParam.fSeparatorColor);
-	
-	cairo_set_line_width (pCairoContext, myDocksParam.iDockLineWidth);
-	if (pDock->container.bIsHorizontal)
+	if (pCairoContext)
 	{
-		cairo_move_to (pCairoContext, icon->fDrawX + .5 * fSizeX, icon->fDrawY + (pDock->container.bDirectionUp ? icon->fHeight * icon->fScale - fSizeY : 0));
-		cairo_rel_line_to (pCairoContext, 0., fSizeY);
+		cairo_set_operator (pCairoContext, CAIRO_OPERATOR_OVER);
+		
+		if (myIconsParam.bSeparatorUseDefaultColors)
+			gldi_style_colors_set_separator_color (pCairoContext);
+		else
+			gldi_color_set_cairo (pCairoContext, &myIconsParam.fSeparatorColor);
+		
+		cairo_set_line_width (pCairoContext, myDocksParam.iDockLineWidth);
+		if (pDock->container.bIsHorizontal)
+		{
+			cairo_move_to (pCairoContext, icon->fDrawX + .5 * fSizeX, icon->fDrawY + (pDock->container.bDirectionUp ? icon->fHeight * icon->fScale - fSizeY : 0));
+			cairo_rel_line_to (pCairoContext, 0., fSizeY);
+		}
+		else
+		{
+			cairo_move_to (pCairoContext, icon->fDrawY + (pDock->container.bDirectionUp ? icon->fHeight * icon->fScale - fSizeY : 0), icon->fDrawX + .5 * fSizeX);
+			cairo_rel_line_to (pCairoContext, fSizeY, 0.);
+		}
+		cairo_stroke (pCairoContext);
 	}
 	else
 	{
-		cairo_move_to (pCairoContext, icon->fDrawY + (pDock->container.bDirectionUp ? icon->fHeight * icon->fScale - fSizeY : 0), icon->fDrawX + .5 * fSizeX);
-		cairo_rel_line_to (pCairoContext, fSizeY, 0.);
+		int x, y, w, h, vp_w, vp_h;
+		GdkSurface *window = gldi_container_get_gdk_window (CAIRO_CONTAINER (pDock));
+		int scale = window ? gdk_surface_get_scale_factor (window) : 1;
+		GldiColor tmp;
+		GldiColor *pColor;
+		if (myIconsParam.bSeparatorUseDefaultColors)
+		{
+			gldi_style_color_get (GLDI_COLOR_SEPARATOR, &tmp);
+			pColor = &tmp;
+		}
+		else pColor = &myIconsParam.fSeparatorColor;
+		
+		if (pDock->container.bIsHorizontal)
+		{
+			x = icon->fDrawX + (fSizeX - myDocksParam.iDockLineWidth) / 2.0; //!! TODO: proper rounding !!
+			y = icon->fDrawY + (pDock->container.bDirectionUp ? icon->fHeight * icon->fScale - fSizeY : 0);
+			w = myDocksParam.iDockLineWidth;
+			h = fSizeY;
+			vp_w = pDock->container.iWidth * scale;
+			vp_h = pDock->container.iHeight * scale;
+		}
+		else
+		{
+			x = icon->fDrawY + (pDock->container.bDirectionUp ? icon->fHeight * icon->fScale - fSizeY : 0);
+			y = icon->fDrawX + (fSizeX - myDocksParam.iDockLineWidth) / 2.0; //!! TODO: proper rounding !!;
+			w = fSizeY;
+			h = myDocksParam.iDockLineWidth;
+			vp_h = pDock->container.iWidth * scale;
+			vp_w = pDock->container.iHeight * scale;
+		}
+		gldi_gl_draw_rectangle (x, vp_h - y - h, w, h, vp_w, vp_h, 0, 0, pColor, NULL);
 	}
-	cairo_stroke (pCairoContext);
 }
 
-static void _draw_physical_separator (Icon *icon, CairoDock *pDock, cairo_t *pCairoContext, G_GNUC_UNUSED double fDockMagnitude)
+static void _draw_physical_separator (Icon *icon, CairoDock *pDock, cairo_t *pCairoContext)
 {
+	if (!pCairoContext) return; // not supported on OpenGL
+	
 	double fSizeX = icon->fWidth * icon->fScale;
 	cairo_set_line_width (pCairoContext, myDocksParam.iDockLineWidth);
 	cairo_set_operator (pCairoContext, CAIRO_OPERATOR_DEST_OUT);
@@ -182,12 +222,12 @@ static void _draw_physical_separator (Icon *icon, CairoDock *pDock, cairo_t *pCa
 	}
 }
 
-static void _cairo_dock_draw_separator (Icon *icon, CairoDock *pDock, cairo_t *pCairoContext, double fDockMagnitude)
+static void _cairo_dock_draw_separator (Icon *icon, CairoDock *pDock, cairo_t *pCairoContext)
 {
 	if (myIconsParam.iSeparatorType == CAIRO_DOCK_FLAT_SEPARATOR)
-		_draw_flat_separator (icon, pDock, pCairoContext, fDockMagnitude);
+		_draw_flat_separator (icon, pDock, pCairoContext);
 	else
-		_draw_physical_separator (icon, pDock, pCairoContext, fDockMagnitude);
+		_draw_physical_separator (icon, pDock, pCairoContext);
 }
 
 static void cd_render_default (cairo_t *pCairoContext, CairoDock *pDock)
@@ -268,7 +308,7 @@ static void cd_render_default (cairo_t *pCairoContext, CairoDock *pDock)
 
 		cairo_save (pCairoContext);
 		if (myIconsParam.iSeparatorType != CAIRO_DOCK_NORMAL_SEPARATOR && icon->cFileName == NULL && GLDI_OBJECT_IS_SEPARATOR_ICON (icon))
-			_cairo_dock_draw_separator (icon, pDock, pCairoContext, fDockMagnitude);
+			_cairo_dock_draw_separator (icon, pDock, pCairoContext);
 		else
 			cairo_dock_render_one_icon (icon, pDock, pCairoContext, fDockMagnitude, TRUE);
 		cairo_restore (pCairoContext);
@@ -390,7 +430,7 @@ static void cd_render_optimized_default (cairo_t *pCairoContext, CairoDock *pDoc
 				}
 				
 				if (myIconsParam.iSeparatorType != CAIRO_DOCK_NORMAL_SEPARATOR && icon->cFileName == NULL && CAIRO_DOCK_ICON_TYPE_IS_SEPARATOR (icon))
-					_cairo_dock_draw_separator (icon, pDock, pCairoContext, fDockMagnitude);
+					_cairo_dock_draw_separator (icon, pDock, pCairoContext);
 				else
 					cairo_dock_render_one_icon (icon, pDock, pCairoContext, fDockMagnitude, TRUE);
 				cairo_restore (pCairoContext);
@@ -626,12 +666,10 @@ static void cd_render_opengl_default (CairoDock *pDock)
 	{
 		icon = ic->data;
 		
-		// glPushMatrix ();
 		if (myIconsParam.iSeparatorType != CAIRO_DOCK_NORMAL_SEPARATOR && icon->cFileName == NULL && GLDI_OBJECT_IS_SEPARATOR_ICON (icon))
-			; //_cairo_dock_draw_separator_opengl (icon, pDock, fDockMagnitude);
+			_cairo_dock_draw_separator (icon, pDock, NULL);
 		else
 			cairo_dock_render_one_icon (icon, pDock, NULL, fDockMagnitude, TRUE);
-		// glPopMatrix ();
 		
 		ic = cairo_dock_get_next_element (ic, pDock->icons);
 	} while (ic != pFirstDrawnElement);
