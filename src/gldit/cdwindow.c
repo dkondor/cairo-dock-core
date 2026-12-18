@@ -356,27 +356,51 @@ cd_popup_real_snapshot (GtkWidget* base,
                         GtkSnapshot* snapshot)
 {
 	CDPopup * self;
+	GtkWidget* child = NULL;
+	GtkWidget* _tmp0_;
+	GtkWidget* _tmp1_;
+	gboolean _tmp2_ = FALSE;
+	GtkWidget* _tmp3_;
 	graphene_rect_t rect = {0};
 	cairo_t* ctx = NULL;
-	graphene_rect_t _tmp0_;
-	cairo_t* _tmp1_;
-	cairo_t* _tmp2_;
+	graphene_rect_t _tmp6_;
+	cairo_t* _tmp7_;
+	cairo_t* _tmp8_;
 	self = (CDPopup*) base;
 	g_return_if_fail (snapshot != NULL);
+	_tmp0_ = gtk_popover_get_child ((GtkPopover*) self);
+	_tmp1_ = _g_object_ref0 (_tmp0_);
+	child = _tmp1_;
+	_tmp3_ = child;
+	if (_tmp3_ != NULL) {
+		GtkWidget* _tmp4_;
+		_tmp4_ = child;
+		_tmp2_ = G_TYPE_CHECK_INSTANCE_TYPE (_tmp4_, gtk_gl_area_get_type ());
+	} else {
+		_tmp2_ = FALSE;
+	}
+	if (_tmp2_) {
+		GtkWidget* _tmp5_;
+		_tmp5_ = child;
+		G_TYPE_INSTANCE_GET_CLASS (_tmp5_, gtk_widget_get_type (), GtkWidgetClass)->snapshot (_tmp5_, snapshot);
+		_g_object_unref0 (child);
+		return;
+	}
 	if (self->snapshot_base_first) {
 		GTK_WIDGET_CLASS (cd_popup_parent_class)->snapshot ((GtkWidget*) G_TYPE_CHECK_INSTANCE_CAST (self, gtk_popover_get_type (), GtkPopover), snapshot);
 	}
 	memset (&rect, 0, sizeof (graphene_rect_t));
 	graphene_rect_init (&rect, 0.0f, 0.0f, (gfloat) gtk_widget_get_width ((GtkWidget*) self), (gfloat) gtk_widget_get_height ((GtkWidget*) self));
-	_tmp0_ = rect;
-	_tmp1_ = gtk_snapshot_append_cairo (snapshot, &_tmp0_);
-	ctx = _tmp1_;
-	_tmp2_ = ctx;
-	g_signal_emit (self, cd_popup_signals[CD_POPUP_DRAW_SIGNAL], 0, _tmp2_);
+	_tmp6_ = rect;
+	_tmp7_ = gtk_snapshot_append_cairo (snapshot, &_tmp6_);
+	ctx = _tmp7_;
+	_tmp8_ = ctx;
+	g_signal_emit (self, cd_popup_signals[CD_POPUP_DRAW_SIGNAL], 0, _tmp8_);
 	if (!self->snapshot_base_first) {
 		GTK_WIDGET_CLASS (cd_popup_parent_class)->snapshot ((GtkWidget*) G_TYPE_CHECK_INSTANCE_CAST (self, gtk_popover_get_type (), GtkPopover), snapshot);
 	}
 	_cairo_destroy0 (ctx);
+	_g_object_unref0 (child);
 }
 
 static void

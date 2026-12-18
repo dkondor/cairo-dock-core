@@ -73,6 +73,14 @@ public class CDPopup : Gtk.Popover {
 	}
 	
 	public override void snapshot (Gtk.Snapshot snapshot) {
+		var child = get_child();
+		if (child != null && child is Gtk.GLArea)
+		{
+			// this is a subdock with an OpenGL area
+			child.snapshot(snapshot);
+			return;
+		}
+		
 		if (snapshot_base_first) base.snapshot(snapshot);
 		var rect = Graphene.Rect();
 		rect.init(0.0f, 0.0f, get_width(), get_height());
