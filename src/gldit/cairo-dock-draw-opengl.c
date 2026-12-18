@@ -31,6 +31,7 @@
 #include "cairo-dock-animations.h"
 #include "cairo-dock-overlay.h"
 #include "cairo-dock-style-manager.h"
+#include "cairo-dock-image-buffer.h"
 #include "cairo-dock-opengl-path.h"
 #include "cairo-dock-opengl-priv.h"
 
@@ -230,23 +231,27 @@ GLuint cairo_dock_create_texture_from_image_full (const gchar *cImageFile, doubl
 	return iTexture;
 }
 
+void cairo_dock_image_buffer_update_texture (CairoDockImageBuffer *pImage)
+{
+	cd_return_if_fail (pImage->pSurface != NULL);
+	
+	GLuint ret = _create_texture_from_surface (pImage->pSurface,
+		&pImage->iTexWidth, &pImage->iTexHeight, pImage->iTexture);
+	
+	if (pImage->iTexture && !ret)
+	{
+		// clear the old, now outdated texture
+		glDeleteTextures (1, &pImage->iTexture);
+		pImage->iTexture = 0;
+		pImage->iTexWidth = 0;
+		pImage->iTexHeight = 0;
+	}
+	else if (!pImage->iTexture) pImage->iTexture = ret;
+}
+
 void cairo_dock_update_icon_texture (Icon *pIcon)
 {
-	if (pIcon != NULL && pIcon->image.pSurface != NULL)
-	{
-		GLuint ret = _create_texture_from_surface (pIcon->image.pSurface,
-			&pIcon->image.iTexWidth, &pIcon->image.iTexHeight, pIcon->image.iTexture);
-		
-		if (pIcon->image.iTexture && !ret)
-		{
-			// clear the old, now outdated texture
-			glDeleteTextures (1, &pIcon->image.iTexture);
-			pIcon->image.iTexture = 0;
-			pIcon->image.iTexWidth = 0;
-			pIcon->image.iTexHeight = 0;
-		}
-		else if (!pIcon->image.iTexture) pIcon->image.iTexture = ret;
-	}
+	if (pIcon != NULL) cairo_dock_image_buffer_update_texture (&pIcon->image);
 }
 
 void gldi_gl_render_texture (GLuint iTexture, int x, int y, int w, int h, int vp_w, int vp_h, float alpha)

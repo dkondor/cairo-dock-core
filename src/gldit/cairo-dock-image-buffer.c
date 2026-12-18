@@ -450,15 +450,11 @@ void cairo_dock_apply_image_buffer_texture_with_limit (const CairoDockImageBuffe
 
 // to draw on image buffers
 static GLuint s_iFboId = 0;
-static gboolean s_bOffscreen = FALSE; // whether we are rendering with an "offscreen" context
 
 void cairo_dock_create_icon_fbo (void)  // it has been found that you get a speed boost if your textures is the same size and you use 1 FBO for them. => c'est le cas general dans le dock. Du coup on est gagnant a ne faire qu'un seul FBO pour toutes les icones.
 {
-	if (! g_openglConfig.bFboAvailable)
-		return ;
 	cd_return_if_fail (s_iFboId == 0);
-	
-	glGenFramebuffersEXT(1, &s_iFboId);
+	glGenFramebuffers (1, &s_iFboId);
 }
 
 void cairo_dock_destroy_icon_fbo (void)
@@ -497,7 +493,7 @@ void cairo_dock_end_draw_image_buffer_cairo (CairoDockImageBuffer *pImage)
 }
 
 
-gboolean cairo_dock_begin_draw_image_buffer_opengl_full (CairoDockImageBuffer *pImage, GldiContainer *pContainer, gint iRenderingMode, int scale)
+gboolean cairo_dock_begin_draw_image_buffer_opengl (CairoDockImageBuffer *pImage, GldiContainer *pContainer, gint iRenderingMode)
 {
 	cd_return_val_if_fail (pImage->iTexture != 0, FALSE);
 	if (iRenderingMode < 0 || iRenderingMode > 1)
@@ -506,7 +502,6 @@ gboolean cairo_dock_begin_draw_image_buffer_opengl_full (CairoDockImageBuffer *p
 		return FALSE;
 	}
 	
-	int iWidth, iHeight;
 	// cd_debug ("container: %p (realized: %d, size: %dx%d), image size: %dx%d",
 	// 	pContainer, pContainer? gtk_widget_get_realized (pContainer->pWidget) : 0,
 	// 	pContainer ? pContainer->iWidth : 0, pContainer ? pContainer->iHeight : 0,
@@ -514,6 +509,9 @@ gboolean cairo_dock_begin_draw_image_buffer_opengl_full (CairoDockImageBuffer *p
 	/// TODO: test without FBO and dock when iRenderingMode == 2
 	if (pContainer && CAIRO_DOCK_IS_DESKLET (pContainer))
 	{
+		//!! TODO: this will not work with GtkGLArea -- we should only render from the callback
+		return FALSE;
+		
 		// printf ("   is_desklet: 1\n");
 		if (! gldi_gl_container_make_current (pContainer))
 		{
@@ -521,107 +519,52 @@ gboolean cairo_dock_begin_draw_image_buffer_opengl_full (CairoDockImageBuffer *p
 			// require to use their OpenGL context
 			return FALSE;
 		}
-		iWidth = pContainer->iWidth;
-		iHeight = pContainer->iHeight;
+		// iWidth = pContainer->iWidth;
+		// iHeight = pContainer->iHeight;
 		glClear (GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 	}
 	else if (s_iFboId != 0)
 	{
-		// we attach the texture to the FBO.
-		// we first try to use an offscreen context:
-		// this is more flexible, as on Wayland, gldi_gl_container_make_current ()
-		// would fail if the container is not mapped
-		s_bOffscreen = gldi_gl_offscreen_context_make_current ();
-		
-		// if this doesn't work (we're using GLX), try using the container's context
-		if (!s_bOffscreen)
+		// We attach the texture to the FBO.
+		// We always use an offscreen context as we should not mess with the context
+		// of our GtkGLArea.
+		if (!gldi_gl_offscreen_context_make_current ())
 		{
-			if (!pContainer || !gldi_gl_container_make_current (pContainer))
-			{
-				cd_warning ("couldn't set the opengl context");
-				return FALSE;
-			}
-		}
-		
-		iWidth = pImage->iWidth, iHeight = pImage->iHeight;
-		
-		glBindFramebufferEXT (GL_FRAMEBUFFER_EXT, s_iFboId);  // we redirect on our FBO.
-		glFramebufferTexture2DEXT (GL_FRAMEBUFFER_EXT,
-			GL_COLOR_ATTACHMENT0_EXT,
-			GL_TEXTURE_2D,
-			pImage->iTexture,
-			0);  // attach the texture to FBO color attachment point.
-		
-		GLenum status = glCheckFramebufferStatusEXT (GL_FRAMEBUFFER_EXT);
-		if (status != GL_FRAMEBUFFER_COMPLETE_EXT)
-		{
-			cd_warning ("FBO not ready (tex:%d)", pImage->iTexture);
-			glBindFramebufferEXT(GL_FRAMEBUFFER_EXT, 0);  // switch back to window-system-provided framebuffer
-			glFramebufferTexture2DEXT (GL_FRAMEBUFFER_EXT,
-				GL_COLOR_ATTACHMENT0_EXT,
-				GL_TEXTURE_2D,
-				0,
-				0);
+			cd_warning ("couldn't set the opengl context");
 			return FALSE;
 		}
 		
+		glBindFramebuffer (GL_FRAMEBUFFER, s_iFboId);  // we redirect on our FBO.
+		glFramebufferTexture2D (GL_FRAMEBUFFER,
+			GL_COLOR_ATTACHMENT0,
+			GL_TEXTURE_2D,
+			pImage->iTexture,
+			0);  // attach the texture to FBO color attachment point.
+		GLenum db = GL_COLOR_ATTACHMENT0;
+		glDrawBuffers (1, &db);
+		
+		GLenum status = glCheckFramebufferStatus (GL_FRAMEBUFFER);
+		if (status != GL_FRAMEBUFFER_COMPLETE)
+		{
+			cd_warning ("FBO not ready (tex:%d)", pImage->iTexture);
+			glFramebufferTexture2D (GL_FRAMEBUFFER,
+				GL_COLOR_ATTACHMENT0,
+				GL_TEXTURE_2D,
+				0,
+				0);
+			glBindFramebuffer(GL_FRAMEBUFFER, 0);  // switch back to window-system-provided framebuffer
+			return FALSE;
+		}
+		
+		glViewport (0, 0, pImage->iTexWidth, pImage->iTexHeight);
+		
 		if (iRenderingMode != 1)
-			glClear (GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+			glClear (GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT); //!! no depth buffer ??
 	}
 	else
 		return FALSE;
 	
-	if (scale <= 0)
-	{
-		GdkSurface* gdkwindow = gldi_container_get_gdk_window (pContainer ? pContainer : g_pPrimaryContainer);
-		if (gdkwindow) scale = gdk_surface_get_scale_factor (gdkwindow); //!! TODO: use fractional scale
-		else
-		{
-			gboolean bDockScale = FALSE;
-			if (CAIRO_DOCK_IS_DOCK (pContainer))
-			{
-				CairoDock *pDock = CAIRO_DOCK (pContainer);
-				if (pDock->iScaleFactor != 0)
-				{
-					scale = pDock->iScaleFactor;
-					bDockScale = TRUE;
-				}
-			}
-			if (!bDockScale)
-			{
-				if (g_pPrimaryContainer) gdkwindow = gldi_container_get_gdk_window (g_pPrimaryContainer);
-				if (gdkwindow) scale = gdk_surface_get_scale_factor (gdkwindow);
-				else
-				{
-					// no container yet, or the container is not on a monitor, try to guess
-					// likely not necessary, as we will redraw the container when it is first shown
-					int N = 0;
-					GdkMonitor *const *pMonitors = gldi_desktop_get_monitors (&N);
-					if (N && pMonitors && *pMonitors) scale = gdk_monitor_get_scale_factor (*pMonitors);
-				}
-			}
-		}
-	}
-	
-	// set up an ortho view ourselves
-	glMatrixMode(GL_PROJECTION);
-	glLoadIdentity();
-	glOrtho(0, iWidth * scale, 0, iHeight * scale, 0.0, 500.0);
-	glViewport(0, 0, iWidth * scale, iHeight * scale);
-	
-	glMatrixMode (GL_MODELVIEW);
-	glLoadIdentity ();
-	glScalef (scale, scale, 1.f);
-	glScalef (1., -1., 1.);  // revert y-axis since texture are drawn reversed
-	glTranslatef (iWidth/2, -iHeight/2, - iHeight/2);  // translate to the middle of the drawing space.
-	glColor4f (1., 1., 1., 1.);
-	
 	return TRUE;
-}
-
-gboolean cairo_dock_begin_draw_image_buffer_opengl (CairoDockImageBuffer *pImage, GldiContainer *pContainer, gint iRenderingMode)
-{
-	return cairo_dock_begin_draw_image_buffer_opengl_full (pImage, pContainer, iRenderingMode, 0);
 }
 
 void cairo_dock_end_draw_image_buffer_opengl (CairoDockImageBuffer *pImage, GldiContainer *pContainer)
@@ -632,6 +575,8 @@ void cairo_dock_end_draw_image_buffer_opengl (CairoDockImageBuffer *pImage, Gldi
 	
 	if (pContainer && CAIRO_DOCK_IS_DESKLET (pContainer))
 	{
+		return; //!! TODO !!
+		
 		// copy in our texture
 		_cairo_dock_enable_texture ();
 		_cairo_dock_set_blend_source ();
@@ -650,71 +595,14 @@ void cairo_dock_end_draw_image_buffer_opengl (CairoDockImageBuffer *pImage, Gldi
 	}
 	else if (s_iFboId != 0)
 	{
-		glBindFramebufferEXT(GL_FRAMEBUFFER_EXT, 0);  // switch back to window-system-provided framebuffer
-		glFramebufferTexture2DEXT (GL_FRAMEBUFFER_EXT,
-			GL_COLOR_ATTACHMENT0_EXT,
+		glFramebufferTexture2D (GL_FRAMEBUFFER,
+			GL_COLOR_ATTACHMENT0,
 			GL_TEXTURE_2D,
 			0,
 			0);  // we detach the texture (precaution).
-		//glGenerateMipmapEXT(GL_TEXTURE_2D);  // if we use mipmaps, we need to explicitely generate them when using FBO.
-		
-		bResetView = !s_bOffscreen;
-	}
-	
-	if (bResetView && pContainer)
-	{
-		// have to reset the container's view, since we messed it up
-		/* if (pContainer->bPerspectiveView) gldi_gl_container_set_perspective_view (pContainer);
-		else*/ gldi_gl_container_set_ortho_view (pContainer);
+		glBindFramebuffer (GL_FRAMEBUFFER, 0);  // switch back to window-system-provided framebuffer
 	}
 }
-
-void cairo_dock_image_buffer_update_texture (CairoDockImageBuffer *pImage)
-{
-	if (pImage->iTexture == 0)
-	{
-		pImage->iTexture = cairo_dock_create_texture_from_surface_full (pImage->pSurface,
-			&pImage->iTexWidth, &pImage->iTexHeight);
-	}
-	else
-	{
-		_cairo_dock_enable_texture ();
-		_cairo_dock_set_blend_source ();
-		_cairo_dock_set_alpha (1.);  // full white
-		
-		int w = cairo_image_surface_get_width (pImage->pSurface);  // extra caution
-		int h = cairo_image_surface_get_height (pImage->pSurface);
-		glBindTexture (GL_TEXTURE_2D, pImage->iTexture);
-		
-		glTexParameteri (GL_TEXTURE_2D,
-			GL_TEXTURE_MIN_FILTER,
-			g_bEasterEggs ? GL_LINEAR_MIPMAP_LINEAR : GL_LINEAR);
-		if (g_bEasterEggs)
-			glTexParameteri(GL_TEXTURE_2D, GL_GENERATE_MIPMAP, GL_TRUE);
-		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-		
-		if (g_bEasterEggs)
-			gluBuild2DMipmaps (GL_TEXTURE_2D,
-				4,
-				w,
-				h,
-				GL_BGRA,
-				GL_UNSIGNED_BYTE,
-				cairo_image_surface_get_data (pImage->pSurface));
-		else
-			glTexImage2D (GL_TEXTURE_2D,
-				0,
-				4,  // GL_ALPHA / GL_BGRA
-				w,
-				h,
-				0,
-				GL_BGRA,  // GL_ALPHA / GL_BGRA
-				GL_UNSIGNED_BYTE,
-				cairo_image_surface_get_data (pImage->pSurface));
-		_cairo_dock_disable_texture ();
-	}
-}
-
 
 cairo_surface_t *cairo_dock_image_buffer_copy_scale (CairoDockImageBuffer *pImage, int iWidth, int iHeight)
 {

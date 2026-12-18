@@ -191,12 +191,10 @@ void cairo_dock_end_draw_image_buffer_cairo (CairoDockImageBuffer *pImage);
 
 gboolean cairo_dock_begin_draw_image_buffer_opengl (CairoDockImageBuffer *pImage, GldiContainer *pContainer, gint iRenderingMode);
 
-gboolean cairo_dock_begin_draw_image_buffer_opengl_full (CairoDockImageBuffer *pImage, GldiContainer *pContainer, gint iRenderingMode, int scale);
-
 
 void cairo_dock_end_draw_image_buffer_opengl (CairoDockImageBuffer *pImage, GldiContainer *pContainer);
 
-void cairo_dock_image_buffer_update_texture (CairoDockImageBuffer *pImage);
+void cairo_dock_image_buffer_update_texture (CairoDockImageBuffer *pImage); // implementation in cairo-dock-draw-opengl.c
 
 /** Create a scaled copy of an image as Cairo surface suitable for e.g. using in menus. */
 cairo_surface_t *cairo_dock_image_buffer_copy_scale (CairoDockImageBuffer *pImage, int iWidth, int iHeight);
