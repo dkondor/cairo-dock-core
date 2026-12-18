@@ -151,7 +151,7 @@ static void _cairo_dock_draw_subdock_content_as_stack_opengl (Icon *pIcon, G_GNU
 			continue;
 		if (i == 1 && ic->next == NULL) i = 2;
 		
-		gldi_gl_render_texture (icon->image.iTexture, i*w/10, i*h/10 + h2, w2, -h2, w, h, 1.0);
+		gldi_gl_render_texture (icon->image.iTexture, i*w/10, i*h/10 + h2, w2, -h2, w, h, 1.0, 0.0);
 		
 		i ++;
 	}

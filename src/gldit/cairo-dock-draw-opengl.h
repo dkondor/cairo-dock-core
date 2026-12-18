@@ -35,9 +35,58 @@ G_BEGIN_DECLS
 *@file cairo-dock-draw-opengl.h This class provides some useful functions to draw with OpenGL.
 */
 
+/** Render an OpenGL texture in the current framebuffer with a given 2D transformation matrix and opacity.
+*@param iTexture the texture to render
+*@param tr the transformation matrix to apply
+*@param alpha opacity to use
+*
+* The given transformation matrix can be any 2D transform. It is given standard vertex coordinates
+* (i.e. a rectangle with corners: -1,-1; 1,1) and should produce (x and y) coordinates in the standard
+* device coordinate space (i.e. x and y in [-1, 1] which will by transformed back according to the
+* viewport set by glViewport()). Vertices are always rendered with z = 0 and w = 1 coordinates
+* (the w coordinate produced by the transform is ignored). Texture coordinates are flipped along
+* the y-axis; if this is not desired the transform should include an additional flip as well.
+*/
+void gldi_gl_render_texture_with_transform (GLuint iTexture, const cairo_matrix_t *tr, float alpha);
 
-void gldi_gl_render_texture (GLuint iTexture, int x, int y, int w, int h, int vp_w, int vp_h, float alpha);
+/** Render an OpenGL texture in the current framebuffer at the given position and size.
+*@param iTexture the texture to render
+*@param x left coordinate of the box to render the texture to
+*@param y top coordinate of the box
+*@param w width of the rectangle to render the texture to
+*@param h height of the rectangle
+*@param vp_w width of the currently set viewport
+*@param vp_h height of the currently set viewport
+*@param alpha opacity to render with
+*@param rot rotation to apply (in radians)
+*
+* All coordinates are in device pixels (i.e. without scaling). The viewport size should match what was
+* given to the last glViewport() call (otherwise, positions will be incorrect). The texture is first
+* positioned according to the rectangle given by (x, y, w, h); then, the rotation around the center of
+* this rectangle is applied (so that the width and height of the texture will be kept, but parts of it
+* will fall outside the original rectangle).
+*/
+void gldi_gl_render_texture (GLuint iTexture, int x, int y, int w, int h, int vp_w, int vp_h, float alpha, double rot);
 
+/** Render an OpenGL texture in the current framebuffer, streching it to fill the full viewport.
+*@param iTexture the texture to render
+*@param bFlipY whether to flip y coordinates
+*@param alpha opacity to render with
+*/
+void gldi_gl_paint_texture (GLuint iTexture, gboolean bFlipY, float alpha);
+
+/** Render a rectangle in the current framebuffer with anti-aliased rounded corners.
+*@param x left coordinate of the rectangle
+*@param y top coordinate of the rectangle
+*@param w width of the rectangle
+*@param h height of the rectangle
+*@param vp_w width of the currently set viewport
+*@param vp_h height of the currently set viewport
+*@param r corner radius (applied to all corners)
+*@param lw width of the border or 0 to not draw a border
+*@param pFillColor color to fill the rectangle with; must not be NULL (but can be set to transparent)
+*@param pLineColor color to use for the borders; can be NULL only if lw == 0
+*/
 void gldi_gl_draw_rectangle (int x, int y, int w, int h, int vp_w, int vp_h, int r, int lw, GldiColor *pFillColor, GldiColor *pLineColor);
 
 /*************************************************************************************/

@@ -657,7 +657,7 @@ void cairo_dock_render_one_icon_full (Icon *icon, CairoDock *pDock, cairo_t *pCa
 				cairo_paint_with_alpha (pCairoContext, fMagnitude);
 			}
 			else gldi_gl_render_texture (icon->label.iTexture, X * scale, pars->vp_h - Y * scale - icon->label.iTexHeight,
-				icon->label.iTexWidth, icon->label.iTexHeight, pars->vp_w, pars->vp_h, fMagnitude);
+				icon->label.iTexWidth, icon->label.iTexHeight, pars->vp_w, pars->vp_h, fMagnitude, 0.0);
 		}
 		else  // horizontal label on a vertical dock -> draw them next to the icon, vertically centered (like the Parabolic view)
 		{
@@ -679,7 +679,7 @@ void cairo_dock_render_one_icon_full (Icon *icon, CairoDock *pDock, cairo_t *pCa
 				if (pCairoContext) cairo_dock_apply_image_buffer_surface_with_offset (
 					&icon->label, pCairoContext, X + iOffsetX, Y + iOffsetY, fMagnitude);
 				else gldi_gl_render_texture (icon->label.iTexture, (X + iOffsetX) * scale, pars->vp_h - (Y + iOffsetY) * scale - icon->label.iTexHeight,
-					icon->label.iTexWidth, icon->label.iTexHeight, pars->vp_w, pars->vp_h, fMagnitude);
+					icon->label.iTexWidth, icon->label.iTexHeight, pars->vp_w, pars->vp_h, fMagnitude, 0.0);
 			}
 			else
 			{
@@ -687,7 +687,7 @@ void cairo_dock_render_one_icon_full (Icon *icon, CairoDock *pDock, cairo_t *pCa
 					cairo_dock_apply_image_buffer_surface_with_offset_and_limit (&icon->label, pCairoContext,
 						X + iOffsetX, Y + iOffsetY, fMagnitude, iMaxWidth);
 				else gldi_gl_render_texture (icon->label.iTexture, (X + iOffsetX) * scale, pars->vp_h - (Y + iOffsetY) * scale - icon->label.iTexHeight,
-					icon->label.iTexWidth, icon->label.iTexHeight, pars->vp_w, pars->vp_h, fMagnitude); //!! TODO: cut the texture !!
+					icon->label.iTexWidth, icon->label.iTexHeight, pars->vp_w, pars->vp_h, fMagnitude, 0.0); //!! TODO: cut the texture !!
 			}
 		}
 	}
