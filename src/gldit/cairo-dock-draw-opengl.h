@@ -40,7 +40,7 @@ gboolean gldi_gl_init_drawing ();
 
 void gldi_gl_deactivate_drawing (void);
 
-void gldi_gl_render_texture (GLuint iTexture, int x, int y, int w, int h, int vp_w, int vp_h, float alpha);
+void gldi_gl_render_texture (GLuint iTexture, int x, int y, int w, int h, int vp_w, int vp_h, float alpha, double rot);
 
 void gldi_gl_draw_rectangle (int x, int y, int w, int h, int vp_w, int vp_h, int r, int lw, GldiColor *pFillColor, GldiColor *pLineColor);
 

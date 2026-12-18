@@ -689,7 +689,7 @@ gboolean cairo_dock_begin_draw_icon (Icon *pIcon, gint iRenderingMode)
 		{
 			gldi_gl_render_texture (g_pIconBackgroundBuffer.iTexture, 0, 0,
 				pIcon->image.iTexWidth, pIcon->image.iTexHeight,
-				pIcon->image.iTexWidth, pIcon->image.iTexHeight, 1.0);
+				pIcon->image.iTexWidth, pIcon->image.iTexHeight, 1.0, 0.0);
 			pIcon->bNeedApplyBackground = FALSE;
 		}
 	}

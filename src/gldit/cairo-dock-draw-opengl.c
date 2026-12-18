@@ -56,10 +56,10 @@ extern gboolean g_bEasterEggs;
 
 
 static const GLfloat s_vertex_coords[] = {
-  1.f,  1.f, 0.f, 1.f,
-  1.f, -1.f, 0.f, 1.f,
- -1.f, -1.f, 0.f, 1.f,
- -1.f,  1.f, 0.f, 1.f,
+  1.f,  1.f,
+  1.f, -1.f,
+ -1.f, -1.f,
+ -1.f,  1.f,
 };
 
 
@@ -67,6 +67,7 @@ static GLuint s_rect_program = 0;
 static GLuint s_attrib_r;
 static GLuint s_vp_r;
 static GLuint s_sq_r;
+static GLuint s_tr_r;
 static GLuint s_fill_color_r;
 static GLuint s_line_color_r;
 static GLuint s_lw_r;
@@ -75,7 +76,7 @@ static GLuint s_rr_r;
 static GLuint s_tex_program = 0;
 static GLuint s_attrib_t;
 static GLuint s_vp_t;
-static GLuint s_sq_t;
+static GLuint s_tr_t;
 static GLuint s_alpha_t;
 static GLuint s_tex_loc;
 
@@ -101,13 +102,14 @@ gboolean gldi_gl_init_drawing ()
 	s_vp_r = glGetUniformLocation (s_rect_program, "vp");
 	s_sq_r = glGetUniformLocation (s_rect_program, "square");
 	s_lw_r = glGetUniformLocation (s_rect_program, "border");
+	s_tr_r = glGetUniformLocation (s_rect_program, "tr");
 	s_fill_color_r = glGetUniformLocation (s_rect_program, "fill_color");
 	s_line_color_r = glGetUniformLocation (s_rect_program, "line_color");
 	s_rr_r = glGetUniformLocation (s_rect_program, "r");
 	s_attrib_r = glGetAttribLocation (s_rect_program, "position");
 	
 	s_vp_t = glGetUniformLocation (s_tex_program, "vp");
-	s_sq_t = glGetUniformLocation (s_tex_program, "square");
+	s_tr_t = glGetUniformLocation (s_tex_program, "tr");
 	s_alpha_t = glGetUniformLocation (s_tex_program, "aa");
 	s_tex_loc = glGetUniformLocation (s_tex_program, "tex");
 	s_attrib_t = glGetAttribLocation (s_tex_program, "position");
@@ -254,15 +256,22 @@ void cairo_dock_update_icon_texture (Icon *pIcon)
 	if (pIcon != NULL) cairo_dock_image_buffer_update_texture (&pIcon->image);
 }
 
-void gldi_gl_render_texture (GLuint iTexture, int x, int y, int w, int h, int vp_w, int vp_h, float alpha)
+void gldi_gl_render_texture (GLuint iTexture, int x, int y, int w, int h, int vp_w, int vp_h, float alpha, double rot)
 {
 	if (! (vp_w > 0 && vp_h > 0)) return;	
 	glUseProgram (s_tex_program);
 	
-	glUniform4f (s_sq_t, x, y, w, h);
 	glUniform2f (s_vp_t, vp_w, vp_h);
 	glUniform1f (s_alpha_t, alpha);
 	glUniform1i (s_tex_loc, 0);
+
+	GLfloat mat[] = {
+		0.5 * w * cos (rot), -0.5 * w * sin (rot), 0.0,
+		0.5 * h * sin (rot),  0.5 * h * cos (rot), 0.0,
+		x + 0.5 * w,          y + 0.5 * h,         1.0
+	};
+	glUniformMatrix3fv (s_tr_t, 1, GL_FALSE, mat);
+	
 	glActiveTexture (GL_TEXTURE0);
 	glBindTexture (GL_TEXTURE_2D, iTexture);
 	glEnable (GL_BLEND);
@@ -270,7 +279,7 @@ void gldi_gl_render_texture (GLuint iTexture, int x, int y, int w, int h, int vp
 
 	glBindBuffer (GL_ARRAY_BUFFER, s_vertex_buffer);
 	glEnableVertexAttribArray (s_attrib_t);
-	glVertexAttribPointer (s_attrib_t, 4, GL_FLOAT, GL_FALSE, 0, 0);
+	glVertexAttribPointer (s_attrib_t, 2, GL_FLOAT, GL_FALSE, 0, 0);
 
 	glDrawArrays (GL_TRIANGLE_FAN, 0, 4);
 
@@ -287,17 +296,24 @@ void gldi_gl_draw_rectangle (int x, int y, int w, int h, int vp_w, int vp_h, int
 	glUniform4f (s_sq_r, x, y, w, h);
 	glUniform2f (s_vp_r, vp_w, vp_h);
 	glUniform1f (s_lw_r, lw);
-	glUniform1f (s_rr_r, r),
+	glUniform1f (s_rr_r, r);
+	 
+	GLfloat mat[] = {
+		0.5 * w,     0.0,         0.0,
+		0.0,         0.5 * h,     0.0,
+		x + 0.5 * w, y + 0.5 * h, 1.0
+	};
+	glUniformMatrix3fv (s_tr_r, 1, GL_FALSE, mat);
 	 
 	glUniform4f (s_fill_color_r, pFillColor->rgba.red, pFillColor->rgba.green, pFillColor->rgba.blue, pFillColor->rgba.alpha);
 	glUniform4f (s_line_color_r, pLineColor->rgba.red, pLineColor->rgba.green, pLineColor->rgba.blue, pLineColor->rgba.alpha);
 	
 	glEnable (GL_BLEND);
-	glBlendFunc (GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+	glBlendFunc (GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
 	
 	glBindBuffer (GL_ARRAY_BUFFER, s_vertex_buffer);
 	glEnableVertexAttribArray (s_attrib_r);
-	glVertexAttribPointer (s_attrib_r, 4, GL_FLOAT, GL_FALSE, 0, 0);
+	glVertexAttribPointer (s_attrib_r, 2, GL_FLOAT, GL_FALSE, 0, 0);
 	
 	glDrawArrays (GL_TRIANGLE_FAN, 0, 4);
 
@@ -491,13 +507,13 @@ void cairo_dock_draw_icon_opengl (Icon *pIcon, CairoDock *pDock, const CairoIcon
 	GdkSurface *window = gldi_container_get_gdk_window (CAIRO_CONTAINER (pDock));
 	int scale = window ? gdk_surface_get_scale_factor (window) : 1;
 	
-	//!! TODO: rotation
 	gldi_gl_render_texture (pIcon->image.iTexture,
-		round ((pars->x + pars->dx) * scale),
-		pars->vp_h - round ((pars->y + pars->dy + pars->h * pars->sy) * scale),
-		round (pars->w * pars->sx * scale),
-		round (pars->h * pars->sy * scale),
-		pars->vp_w, pars->vp_h, pIcon->fAlpha);
+		floor ((pars->x + pars->dx) * scale),
+		pars->vp_h - floor ((pars->y + pars->dy + pars->h * pars->sy) * scale),
+		floor (pars->w * pars->sx * scale),
+		floor (pars->h * pars->sy * scale),
+		pars->vp_w, pars->vp_h, pIcon->fAlpha,
+		pars->rot_orig + pars->rot_extra);
 	
 	//!! TODO: reflection
 	// cairo_dock_draw_icon_reflect_opengl (pIcon, pDock);

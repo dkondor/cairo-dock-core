@@ -692,7 +692,7 @@ static gboolean _copy_texture_to_image_buffer (CairoDockImageBuffer *pImage, gui
 			x = (iWidth - w) / 2;
 		}
 		
-		gldi_gl_render_texture (iTexture, x, y, w, h, iWidth, iHeight, 1.0);
+		gldi_gl_render_texture (iTexture, x, y, w, h, iWidth, iHeight, 1.0, 0.0);
 		cairo_dock_end_draw_image_buffer_opengl (pImage, NULL);
 	}
 	return TRUE;
