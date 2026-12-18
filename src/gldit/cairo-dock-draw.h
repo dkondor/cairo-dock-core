@@ -111,8 +111,11 @@ gboolean cairo_dock_render_icon_notification (gpointer pUserData, Icon *pIcon, C
 *@param pCairoContext a context on the dock, it is altered by the function.
 *@param fDockMagnitude current magnitude of the dock.
 *@param bUseText TRUE to draw the labels.
+*@param pars location to return the computed icon rendering parameters if the caller is interested in it (e.g. for label rendering)
 */
+void cairo_dock_render_one_icon_full (Icon *icon, CairoDock *pDock, cairo_t *pCairoContext, double fDockMagnitude, gboolean bUseText, CairoIconRenderParams* pars);
 void cairo_dock_render_one_icon (Icon *icon, CairoDock *pDock, cairo_t *pCairoContext, double fDockMagnitude, gboolean bUseText);
+
 void cairo_dock_render_icons_linear (cairo_t *pCairoContext, CairoDock *pDock);
 
 void cairo_dock_render_one_icon_in_desklet (Icon *icon, GldiContainer *pContainer, cairo_t *pCairoContext, gboolean bUseText);

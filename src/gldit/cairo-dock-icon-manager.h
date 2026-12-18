@@ -130,6 +130,8 @@ struct _CairoIconRenderParams {
 	double rot_extra;
 	/// size of the viewport in which rendering takes place (needed for OpenGL), in device ("real") pixels
 	int vp_w, vp_h;
+	/// scale factor of the rendering target (to convert between logical and device pixels)
+	int scale;
 };
 
 /// signals
