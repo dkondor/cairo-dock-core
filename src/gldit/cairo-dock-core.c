@@ -123,8 +123,6 @@ void gldi_init (G_GNUC_UNUSED GldiRenderingMethod iRendering)
 	// register internal backends.
 	cairo_dock_register_built_in_data_renderers ();
 	
-	cairo_dock_register_hiding_effects ();
-	
 	cairo_dock_register_default_renderer ();
 	
 	cairo_dock_register_icon_container_renderers ();
@@ -134,6 +132,9 @@ void gldi_init (G_GNUC_UNUSED GldiRenderingMethod iRendering)
 	{
 		gldi_gl_backend_init ();
 	}
+	
+	// needs to know if OpenGL is available
+	cairo_dock_register_hiding_effects ();
 }
 
 void gldi_free_all (void)
