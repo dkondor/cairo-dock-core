@@ -2480,7 +2480,7 @@ static void reset_object (GldiObject *obj)
 	g_free (pDock->cBgImagePath);
 	cairo_dock_unload_image_buffer (&pDock->backgroundBuffer);
 	if (pDock->iFboId != 0)
-		glDeleteFramebuffersEXT (1, &pDock->iFboId);
+		glDeleteFramebuffers (1, &pDock->iFboId);
 	if (pDock->iRedirectedTexture != 0)
 		_cairo_dock_delete_texture (pDock->iRedirectedTexture);
 	g_free (pDock->cDockName);

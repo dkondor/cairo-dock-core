@@ -221,6 +221,12 @@ static void _gl_resize (GtkGLArea *gl_area, gint w, gint h, CairoDock *pDock)
 		pDock->container.iHeight = w;
 	}
 	
+	if (pDock->iRedirectedTexture != 0)
+	{
+		_cairo_dock_delete_texture (pDock->iRedirectedTexture);
+		pDock->iRedirectedTexture = 0;
+	}
+	
 	glViewport (0, 0, w, h);
 }
 
@@ -2662,8 +2668,6 @@ void cairo_dock_set_icon_size_in_dock (CairoDock *pDock, Icon *icon)
 
 void cairo_dock_create_redirect_texture_for_dock (CairoDock *pDock)
 {
-	if (! g_openglConfig.bFboAvailable)
-		return ;
 	if (pDock->iRedirectedTexture == 0)
 	{
 		GdkSurface* gdkwindow = gldi_container_get_gdk_window (CAIRO_CONTAINER (pDock));
@@ -2672,8 +2676,8 @@ void cairo_dock_create_redirect_texture_for_dock (CairoDock *pDock)
 			scale * (pDock->container.bIsHorizontal ? pDock->container.iWidth : pDock->container.iHeight),
 			scale * (pDock->container.bIsHorizontal ? pDock->container.iHeight : pDock->container.iWidth));
 	}
-	// if (pDock->iFboId == 0)
-	// 	glGenFramebuffersEXT(1, &pDock->iFboId);
+	if (pDock->iFboId == 0)
+		glGenFramebuffers (1, &pDock->iFboId);
 }
 
 
