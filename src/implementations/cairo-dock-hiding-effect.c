@@ -33,34 +33,80 @@ extern CairoDockGLConfig g_openglConfig;
 static void _init_opengl (CairoDock *pDock)
 {
 	if (g_bUseOpenGL)
+	{
+		gldi_gl_offscreen_context_make_current ();
 		cairo_dock_create_redirect_texture_for_dock (pDock);
+	}
 }
-/*
+
 static void _pre_render_opengl (CairoDock *pDock, G_GNUC_UNUSED double fOffset)
 {
-	if (pDock->iFboId == 0)
-		return ;
+	if (pDock->iFboId == 0 || pDock->iRedirectedTexture == 0) cairo_dock_create_redirect_texture_for_dock (pDock);
+	cd_return_if_fail (pDock->iFboId != 0);
 	
 	// on attache la texture au FBO.
-	glBindFramebufferEXT (GL_FRAMEBUFFER_EXT, pDock->iFboId);  // on redirige sur notre FBO.
-	glFramebufferTexture2DEXT (GL_FRAMEBUFFER_EXT,
-		GL_COLOR_ATTACHMENT0_EXT,
+	glBindFramebuffer (GL_FRAMEBUFFER, pDock->iFboId);  // on redirige sur notre FBO.
+	glFramebufferTexture2D (GL_FRAMEBUFFER,
+		GL_COLOR_ATTACHMENT0,
 		GL_TEXTURE_2D,
 		pDock->iRedirectedTexture,
 		0);  // attach the texture to FBO color attachment point.
 	
-	GLenum status = glCheckFramebufferStatusEXT (GL_FRAMEBUFFER_EXT);
-	if (status != GL_FRAMEBUFFER_COMPLETE_EXT)
+	GLenum status = glCheckFramebufferStatus (GL_FRAMEBUFFER);
+	if (status != GL_FRAMEBUFFER_COMPLETE)
 	{
 		cd_warning ("FBO not ready");
 		return;
 	}
-	glClear (GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+	glClear (GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT); //!! TODO: no depth buffer?
 }
-*/
+
   ///////////////
  // MOVE DOWN //
 ///////////////
+
+static GLuint s_move_down_program = 0;
+static GLuint s_move_down_t = 0;
+static GLuint s_move_down_aa = 0;
+static GLuint s_move_down_tr = 0;
+static GLuint s_move_down_vb = 0;
+static GLuint s_move_down_pos = 0;
+static GLuint s_move_down_tex = 0;
+
+#define NB_POINTS 11  // 5 carres de part et d'autre.
+
+static gboolean _compile_move_down_program (void)
+{
+	cd_return_val_if_fail (s_move_down_program == 0, TRUE);
+	
+	cd_return_val_if_fail (gldi_gl_offscreen_context_make_current (), FALSE);
+	
+	s_move_down_program = gldi_gl_create_program_from_files (GLDI_SHARE_DATA_DIR"/shaders/move_down_vert.glsl", GLDI_SHARE_DATA_DIR"/shaders/base_frag.glsl");
+	if (!s_move_down_program) return FALSE; // warning already shown
+	
+	s_move_down_t   = glGetUniformLocation (s_move_down_program, "t");
+	s_move_down_tex = glGetUniformLocation (s_move_down_program, "tex");
+	s_move_down_aa  = glGetUniformLocation (s_move_down_program, "aa");
+	s_move_down_tr  = glGetUniformLocation (s_move_down_program, "tr");
+	s_move_down_pos = glGetAttribLocation  (s_move_down_program, "position");
+	
+	GLfloat vertex_coords[4 * (NB_POINTS + 1)];
+	int i;
+	for (i = 0; i <= NB_POINTS; i++)
+	{
+		vertex_coords[4*i    ] = (2.0 * i) / NB_POINTS - 1.0;
+		vertex_coords[4*i + 1] = 1.0;
+		vertex_coords[4*i + 2] = (2.0 * i) / NB_POINTS - 1.0;
+		vertex_coords[4*i + 3] = -1.0;
+	}
+	
+	glGenBuffers (1, &s_move_down_vb);
+	glBindBuffer (GL_ARRAY_BUFFER, s_move_down_vb);
+	glBufferData (GL_ARRAY_BUFFER, sizeof (vertex_coords), vertex_coords, GL_STATIC_DRAW);
+	glBindBuffer (GL_ARRAY_BUFFER, 0);
+	
+	return TRUE;
+}
 
 static inline double _compute_y_offset (CairoDock *pDock, double fOffset)
 {
@@ -79,141 +125,54 @@ static void _pre_render_move_down (CairoDock *pDock, double fOffset, cairo_t *pC
 		cairo_translate (pCairoContext, dy, 0.);
 }
 
-/*static void _pre_render_move_down_opengl (CairoDock *pDock)
-{
-	double dy = _compute_y_offset (pDock);
-	if (pDock->container.bIsHorizontal)
-		glTranslatef (0., -dy, 0.);
-	else
-		glTranslatef (dy, 0., 0.);
-}*/
-
-#define NB_POINTS 11  // 5 carres de part et d'autre.
-/*
 static void _post_render_move_down_opengl (CairoDock *pDock, double fOffset)
 {
-	if (pDock->iFboId == 0)
-		return ;
+	if (pDock->iFboId == 0) return; // warning already shown in pre-render function
 	
-	glBindFramebufferEXT(GL_FRAMEBUFFER_EXT, 0);  // switch back to window-system-provided framebuffer
-	glFramebufferTexture2DEXT (GL_FRAMEBUFFER_EXT,
-		GL_COLOR_ATTACHMENT0_EXT,
-		GL_TEXTURE_2D,
-		0,
-		0);  // on detache la texture (precaution).
-	// dessin dans notre fenetre.
-	_cairo_dock_enable_texture ();
-	///_cairo_dock_set_blend_alpha ();
-	_cairo_dock_set_blend_source ();
-	_cairo_dock_set_alpha (1.);
+	cd_return_if_fail (pDock->container.pGLArea != NULL);
+	gtk_gl_area_attach_buffers (GTK_GL_AREA (pDock->container.pGLArea));
 	
-	int iWidth, iHeight;  // taille de la texture
-	iWidth = pDock->container.iWidth;
-	iHeight = pDock->container.iHeight;
-
-	GdkWindow* gdkwindow = gldi_container_get_gdk_window (CAIRO_CONTAINER (pDock));
-	gint scale = gdk_window_get_scale_factor (gdkwindow);
-
-	glPushMatrix ();
-	glLoadIdentity ();
-	glScalef (scale, scale, 1.0);
-	if (!pDock->container.bIsHorizontal)
+	glUseProgram (s_move_down_program);
+	glUniform1f (s_move_down_t, fOffset);
+	glUniform1f (s_move_down_aa, 1.0); // alpha -- always fully opaque
+	
+	GLfloat tr[4];
+	if (pDock->container.bIsHorizontal)
 	{
-		glTranslatef (iHeight/2, iWidth/2, 0.);
-		glRotatef (-90., 0., 0., 1.);
-		glTranslatef (-iWidth/2, -iHeight/2, 0.);
-		glMatrixMode(GL_TEXTURE);
-		glTranslatef (1./2, 1./2, 0.);
-		glRotatef (-90., 0., 0., 1.);
-		glTranslatef (-1./2, -1./2, 0.);
-		glMatrixMode(GL_MODELVIEW);
+		tr[0] = 1.0; tr[1] = 0.0; tr[2] = 0.0;
+		if (pDock->container.bDirectionUp) tr[3] = 1.0;
+		else tr[3] = -1.0;
 	}
-	if ((!pDock->container.bDirectionUp && pDock->container.bIsHorizontal) || (pDock->container.bDirectionUp && !pDock->container.bIsHorizontal))
+	else
 	{
-		glTranslatef (0., iHeight, 0.);
-		glScalef (1., -1., 1.);
-		glMatrixMode(GL_TEXTURE);
-		glTranslatef (1./2, 1./2, 0.);
-		glScalef (1., -1., 1.);
-		glTranslatef (-1./2, -1./2, 0.);
-		glMatrixMode(GL_MODELVIEW);
+		tr[0] = 0.0; tr[3] = 0.0;
+		if (pDock->container.bDirectionUp) { tr[1] = 1.0; tr[2] = -1.0; }
+		else { tr[1] = -1.0; tr[2] = 1.0; }
 	}
+	glUniformMatrix2fv (s_move_down_tr, 1, GL_FALSE, tr);
 	
-	glTranslatef (iWidth/2, 0., 0.);
-	
-	GLfloat coords[NB_POINTS*1*8];
-	GLfloat vertices[NB_POINTS*1*8];
-	int i, j, n=0;
-	double x, x_, t = fOffset;
-	for (i = 0; i < NB_POINTS; i ++)
-	{
-		for (j = 0; j < 2-1; j ++)
-		{
-			x = (double)i/NB_POINTS;
-			x_ = (double)(i+1)/NB_POINTS;
-			coords[8*n+0] = x;  // haut gauche
-			coords[8*n+1] = .99;  // not 1, to prevent an opengl artifact (black 1 pixel horizontal line on top)
-			coords[8*n+2] = x_;  // haut droit
-			coords[8*n+3] = .99;
-			coords[8*n+4] = x_;  // bas droit
-			coords[8*n+5] = t;
-			coords[8*n+6] = x;  // bas gauche
-			coords[8*n+7] = t;
-			
-			vertices[8*n+0] = pow (fabs (x-.5), 1+t/3) * (x<.5?-1:1);  // on etire un peu en haut
-			vertices[8*n+1] = 1 - t;
-			vertices[8*n+2] = pow (fabs (x_-.5), 1+t/3) * (x_<.5?-1:1);
-			vertices[8*n+3] = 1 - t;
-			vertices[8*n+4] = pow (fabs (x_-.5), 1+5*t) * (x_<.5?-1:1);  // et beaucoup en bas.
-			vertices[8*n+5] = 0.;
-			vertices[8*n+6] = pow (fabs (x-.5), 1+5*t) * (x<.5?-1:1);
-			vertices[8*n+7] = 0.;
-			
-			n ++;
-		}
-	}
-	
-	glEnableClientState (GL_TEXTURE_COORD_ARRAY);
-	glEnableClientState (GL_VERTEX_ARRAY);
-	
-	glScalef (iWidth, iHeight, 1.);
+	glUniform1i (s_move_down_tex, 0);
+	glActiveTexture (GL_TEXTURE0);
 	glBindTexture (GL_TEXTURE_2D, pDock->iRedirectedTexture);
-	glTexCoordPointer (2, GL_FLOAT, 2 * sizeof(GLfloat), coords);
-	glVertexPointer (2, GL_FLOAT, 2 * sizeof(GLfloat), vertices);
-	glDrawArrays (GL_QUADS, 0, n * 4);
+	glEnable (GL_BLEND);
+	glBlendFunc (GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
 	
-	glDisableClientState (GL_TEXTURE_COORD_ARRAY);
-	glDisableClientState (GL_VERTEX_ARRAY);
-	
-	glPopMatrix ();
-	if (!pDock->container.bIsHorizontal || !pDock->container.bDirectionUp)
-	{
-		glMatrixMode(GL_TEXTURE);
-		glLoadIdentity ();
-		glMatrixMode(GL_MODELVIEW);
-	}
-	_cairo_dock_disable_texture ();
+	glBindBuffer (GL_ARRAY_BUFFER, s_move_down_vb);
+	glEnableVertexAttribArray (s_move_down_pos);
+	glVertexAttribPointer (s_move_down_pos, 2, GL_FLOAT, GL_FALSE, 0, 0);
+
+	glDrawArrays (GL_TRIANGLE_STRIP, 0, 2 * (NB_POINTS + 1));
+
+	glDisableVertexAttribArray (s_move_down_pos);
+	glBindBuffer (GL_ARRAY_BUFFER, 0);
+	glUseProgram (0);
 }
-*/
+
 
   //////////////
  // FADE OUT //
 //////////////
 
-static void _init_fade_out (CairoDock *pDock)
-{
-	if (g_bUseOpenGL && ! g_openglConfig.bAccumBufferAvailable)
-		cairo_dock_create_redirect_texture_for_dock (pDock);
-}
-/*
-static void _pre_render_fade_out_opengl (CairoDock *pDock, double fOffset)
-{
-	if (! g_openglConfig.bAccumBufferAvailable && pDock->iFboId != 0)  // pas de glAccum.
-	{
-		_pre_render_opengl (pDock, fOffset);
-	}
-}
-*/
 static void _post_render_fade_out (CairoDock *pDock, double fOffset, cairo_t *pCairoContext)
 {
 	double fAlpha = 1 - fOffset;
@@ -226,54 +185,18 @@ static void _post_render_fade_out (CairoDock *pDock, double fOffset, cairo_t *pC
 	cairo_set_source_rgba (pCairoContext, 0.0, 0.0, 0.0, 1. - fAlpha);
 	cairo_fill (pCairoContext);
 }
-/*
+
 static void _post_render_fade_out_opengl (CairoDock *pDock, double fOffset)
 {
+	if (pDock->iFboId == 0) return; // warning already shown in pre-render function
+	
+	cd_return_if_fail (pDock->container.pGLArea != NULL);
+	gtk_gl_area_attach_buffers (GTK_GL_AREA (pDock->container.pGLArea));
+	
 	double fAlpha = 1 - fOffset;
-	if (g_openglConfig.bAccumBufferAvailable)
-	{
-		glAccum (GL_LOAD, fAlpha*fAlpha);
-		glAccum (GL_RETURN, 1.0);
-	}
-	else if (pDock->iFboId != 0)
-	{
-		glBindFramebufferEXT(GL_FRAMEBUFFER_EXT, 0);  // switch back to window-system-provided framebuffer
-		glFramebufferTexture2DEXT (GL_FRAMEBUFFER_EXT,
-			GL_COLOR_ATTACHMENT0_EXT,
-			GL_TEXTURE_2D,
-			0,
-			0);  // on detache la texture (precaution).
-		// dessin dans notre fenetre.
-		_cairo_dock_enable_texture ();
-		_cairo_dock_set_blend_alpha ();  // le moins pire des 3.
-		
-		int iWidth, iHeight;  // taille de la texture
-		if (pDock->container.bIsHorizontal)
-		{
-			iWidth = pDock->container.iWidth;
-			iHeight = pDock->container.iHeight;
-		}
-		else
-		{
-			iWidth = pDock->container.iHeight;
-			iHeight = pDock->container.iWidth;
-		}
-		
-		GdkWindow* gdkwindow = gldi_container_get_gdk_window (CAIRO_CONTAINER (pDock));
-		gint scale = gdk_window_get_scale_factor (gdkwindow);
-		
-		glPushMatrix ();
-		glLoadIdentity ();
-		glScalef (scale, scale, 1.0);
-		glTranslatef (iWidth/2, iHeight/2, -1.);
-		glScalef (1., -1., 1.);
-		_cairo_dock_apply_texture_at_size_with_alpha (pDock->iRedirectedTexture, iWidth, iHeight, fAlpha);
-		glPopMatrix ();
-		
-		_cairo_dock_disable_texture ();
-	}
+	gldi_gl_paint_texture (pDock->iRedirectedTexture, FALSE, fAlpha);
 }
-*/
+
   //////////////////////
  // SEMI TRANSPARENT //
 //////////////////////
@@ -291,55 +214,13 @@ static void _post_render_semi_transparent (CairoDock *pDock, double fOffset, cai
 	cairo_set_source_rgba (pCairoContext, 0.0, 0.0, 0.0, fAlpha);
 	cairo_fill (pCairoContext);
 }
-/*
+
 static void _post_render_semi_transparent_opengl (CairoDock *pDock, double fOffset)
 {
 	double fAlpha = 1 - (1 - CD_SEMI_ALPHA)*fOffset;
-	if (g_openglConfig.bAccumBufferAvailable)
-	{
-		glAccum (GL_LOAD, fAlpha);
-		glAccum (GL_RETURN, 1.0);
-	}
-	else if (pDock->iFboId != 0)
-	{
-		glBindFramebufferEXT(GL_FRAMEBUFFER_EXT, 0);  // switch back to window-system-provided framebuffer
-		glFramebufferTexture2DEXT (GL_FRAMEBUFFER_EXT,
-			GL_COLOR_ATTACHMENT0_EXT,
-			GL_TEXTURE_2D,
-			0,
-			0);  // on detache la texture (precaution).
-		// dessin dans notre fenetre.
-		_cairo_dock_enable_texture ();
-		_cairo_dock_set_blend_source ();
-		_cairo_dock_set_blend_alpha ();
-		
-		int iWidth, iHeight;  // taille de la texture
-		if (pDock->container.bIsHorizontal)
-		{
-			iWidth = pDock->container.iWidth;
-			iHeight = pDock->container.iHeight;
-		}
-		else
-		{
-			iWidth = pDock->container.iHeight;
-			iHeight = pDock->container.iWidth;
-		}
-		
-		GdkWindow* gdkwindow = gldi_container_get_gdk_window (CAIRO_CONTAINER (pDock));
-		gint scale = gdk_window_get_scale_factor (gdkwindow);
-		
-		glPushMatrix ();
-		glLoadIdentity ();
-		glScalef (scale, scale, 1.0);
-		glTranslatef (iWidth/2, iHeight/2, -1.);
-		glScalef (1., -1., 1.);
-		_cairo_dock_apply_texture_at_size_with_alpha (pDock->iRedirectedTexture, iWidth, iHeight, fAlpha);
-		glPopMatrix ();
-		
-		_cairo_dock_disable_texture ();
-	}
+	_post_render_fade_out_opengl (pDock, 1.0 - fAlpha);
 }
-*/
+
   //////////////
  // ZOOM OUT //
 //////////////
@@ -390,77 +271,81 @@ static void _pre_render_zoom (CairoDock *pDock, double fOffset, cairo_t *pCairoC
 		}
 	}
 }
-/*
+
 static void _post_render_zoom_opengl (CairoDock *pDock, double fOffset)
 {
-	if (pDock->iFboId == 0)
-		return ;
+	if (pDock->iFboId == 0) return; // warning already shown in pre-render function
 	
-	glBindFramebufferEXT(GL_FRAMEBUFFER_EXT, 0);  // switch back to window-system-provided framebuffer
-	glFramebufferTexture2DEXT (GL_FRAMEBUFFER_EXT,
-		GL_COLOR_ATTACHMENT0_EXT,
-		GL_TEXTURE_2D,
-		0,
-		0);  // on detache la texture (precaution).
-	// dessin dans notre fenetre.
-	_cairo_dock_enable_texture ();
-	_cairo_dock_set_blend_source ();
-	
-	GdkWindow* gdkwindow = gldi_container_get_gdk_window (CAIRO_CONTAINER (pDock));
-	gint scale = gdk_window_get_scale_factor (gdkwindow);
+	cd_return_if_fail (pDock->container.pGLArea != NULL);
+	gtk_gl_area_attach_buffers (GTK_GL_AREA (pDock->container.pGLArea));
 	
 	double z = _compute_zoom (pDock, fOffset);
-	glPushMatrix ();
-	glLoadIdentity ();
-	glScalef (scale, scale, 1.0);
 	
-	int iWidth, iHeight;  // taille de la texture
+	cairo_matrix_t mat = {0};
+	mat.xx = z;
+	mat.yy = -z;
+	
 	if (pDock->container.bIsHorizontal)
 	{
-		iWidth = pDock->container.iWidth;
-		iHeight = pDock->container.iHeight;
-		if (pDock->container.bDirectionUp)
-		{
-			glTranslatef (iWidth/2, 0., 0.);
-			glScalef (z, z, 1.);
-			glTranslatef (0., iHeight/2, 0.);
-		}
-		else
-		{
-			glTranslatef (iWidth/2, iHeight, 0.);
-			glScalef (z, z, 1.);
-			glTranslatef (0., -iHeight/2, 0.);
-		}
+		if (pDock->container.bDirectionUp) mat.y0 = z - 1.0;
+		else mat.y0 = 1.0 - z;
 	}
 	else
 	{
-		iWidth = pDock->container.iHeight;
-		iHeight = pDock->container.iWidth;
-		if (pDock->container.bDirectionUp)
-		{
-			glTranslatef (iWidth, iHeight/2, 0.);
-			glScalef (z, z, 1.);
-			glTranslatef (-iWidth/2, 0., 0.);
-		}
-		else
-		{
-			glTranslatef (0., iHeight/2, 0.);
-			glScalef (z, z, 1.);
-			glTranslatef (iWidth/2, 0., 0.);
-		}
+		if (pDock->container.bDirectionUp) mat.x0 = 1.0 - z;
+		else mat.x0 = z - 1.0;
 	}
 	
-	glScalef (1., -1., 1.);
-	_cairo_dock_apply_texture_at_size_with_alpha (pDock->iRedirectedTexture, iWidth, iHeight, 1.);
-	
-	glPopMatrix ();
-	
-	_cairo_dock_disable_texture ();
+	gldi_gl_render_texture_with_transform (pDock->iRedirectedTexture, &mat, 1.0);
 }
-*/
+
   /////////////
  // FOLDING //
 /////////////
+
+static GLuint s_folding_program = 0;
+static GLuint s_folding_t = 0;
+static GLuint s_folding_aa = 0;
+static GLuint s_folding_tr = 0;
+static GLuint s_folding_vb = 0;
+static GLuint s_folding_pos = 0;
+static GLuint s_folding_tex = 0;
+
+#define NB_POINTS2 20  // 20 points de pliage.
+static gboolean _compile_folding_program (void)
+{
+	cd_return_val_if_fail (s_folding_program == 0, TRUE);
+	
+	cd_return_val_if_fail (gldi_gl_offscreen_context_make_current (), FALSE);
+	
+	s_folding_program = gldi_gl_create_program_from_files (GLDI_SHARE_DATA_DIR"/shaders/folding_vert.glsl", GLDI_SHARE_DATA_DIR"/shaders/base_frag.glsl");
+	if (!s_folding_program) return FALSE; // warning already shown
+	
+	s_folding_t   = glGetUniformLocation (s_folding_program, "t");
+	s_folding_tex = glGetUniformLocation (s_folding_program, "tex");
+	s_folding_aa  = glGetUniformLocation (s_folding_program, "aa");
+	s_folding_tr  = glGetUniformLocation (s_folding_program, "tr");
+	s_folding_pos = glGetAttribLocation  (s_folding_program, "position");
+	
+	GLfloat vertex_coords[6 * (NB_POINTS2 + 1)];
+	int i;
+	for (i = 0; i <= NB_POINTS2; i++)
+	{
+		vertex_coords[6*i    ] = (2.0 * i) / NB_POINTS2 - 1.0;
+		vertex_coords[6*i + 1] = 1.0;
+		vertex_coords[6*i + 2] = i&1;
+		vertex_coords[6*i + 3] = (2.0 * i) / NB_POINTS2 - 1.0;
+		vertex_coords[6*i + 4] = -1.0;
+		vertex_coords[6*i + 5] = i&1;
+	}
+	
+	glGenBuffers (1, &s_folding_vb);
+	glBindBuffer (GL_ARRAY_BUFFER, s_folding_vb);
+	glBufferData (GL_ARRAY_BUFFER, sizeof (vertex_coords), vertex_coords, GL_STATIC_DRAW);
+	glBindBuffer (GL_ARRAY_BUFFER, 0);
+	
+	return TRUE;
+}
 
 static void _pre_render_folding (CairoDock *pDock, double fOffset, cairo_t *pCairoContext)
 {
@@ -483,137 +368,80 @@ static void _pre_render_folding (CairoDock *pDock, double fOffset, cairo_t *pCai
 		cairo_translate (pCairoContext, -0., -iHeight/2);
 	}
 }
-/*
-#define NB_POINTS2 20  // 20 points de pliage.
+
 static void _post_render_folding_opengl (CairoDock *pDock, double fOffset)
 {
-	if (pDock->iFboId == 0)
-		return ;
+	if (pDock->iFboId == 0) return; // warning already shown in pre-render function
 	
-	glBindFramebufferEXT(GL_FRAMEBUFFER_EXT, 0);  // switch back to window-system-provided framebuffer
-	glFramebufferTexture2DEXT (GL_FRAMEBUFFER_EXT,
-		GL_COLOR_ATTACHMENT0_EXT,
-		GL_TEXTURE_2D,
-		0,
-		0);  // on detache la texture (precaution).
-	// dessin dans notre fenetre.
-	_cairo_dock_enable_texture ();
-	_cairo_dock_set_blend_alpha ();
-	_cairo_dock_set_alpha (1.);
+	cd_return_if_fail (pDock->container.pGLArea != NULL);
+	gtk_gl_area_attach_buffers (GTK_GL_AREA (pDock->container.pGLArea));
 	
-	int iWidth, iHeight;  // taille de la texture
-	iWidth = pDock->container.iWidth;
-	iHeight = pDock->container.iHeight;
+	glUseProgram (s_folding_program);
+	glUniform1f (s_folding_t, fOffset);
+	glUniform1f (s_folding_aa, 1.0); // alpha -- always fully opaque
 	
-	gldi_gl_container_set_perspective_view (CAIRO_CONTAINER (pDock));
-	glPushMatrix ();
-	if (!pDock->container.bIsHorizontal)
+	GLfloat tr[4];
+	if (pDock->container.bIsHorizontal)
 	{
-		glRotatef (-90., 0., 0., 1.);
-		glMatrixMode(GL_TEXTURE);
-		glTranslatef (1./2, 1./2, 0.);
-		glRotatef (-90., 0., 0., 1.);
-		glTranslatef (-1./2, -1./2, 0.);
-		glMatrixMode(GL_MODELVIEW);
+		tr[0] = 1.0; tr[1] = 0.0; tr[2] = 0.0;
+		if (pDock->container.bDirectionUp) tr[3] = 1.0;
+		else tr[3] = -1.0;
 	}
-	if ((!pDock->container.bDirectionUp && pDock->container.bIsHorizontal) || (pDock->container.bDirectionUp && !pDock->container.bIsHorizontal))
+	else
 	{
-		glScalef (1., -1., 1.);
-		glMatrixMode(GL_TEXTURE);
-		glTranslatef (1./2, 1./2, 0.);
-		glScalef (1., -1., 1.);
-		glTranslatef (-1./2, -1./2, 0.);
-		glMatrixMode(GL_MODELVIEW);
+		tr[0] = 0.0; tr[3] = 0.0;
+		if (pDock->container.bDirectionUp) { tr[1] = 1.0; tr[2] = -1.0; }
+		else { tr[1] = -1.0; tr[2] = 1.0; }
 	}
+	glUniformMatrix2fv (s_folding_tr, 1, GL_FALSE, tr);
 	
-	glTranslatef (0., -iHeight/2, 0.);  // bottom-middle
-	
-	GLfloat coords[NB_POINTS2*1*8];
-	GLfloat vertices[NB_POINTS2*1*12];
-	int i, n=0;
-	double x, x_, t = fOffset;
-	t = t* (t);
-	for (i = 0; i < NB_POINTS2; i ++)
-	{
-		x = (double)i/NB_POINTS2;
-		x_ = (double)(i+1)/NB_POINTS2;
-		coords[8*n+0] = x;  // haut gauche
-		coords[8*n+1] = .99;  // same as "move down".
-		coords[8*n+2] = x_;  // haut droit
-		coords[8*n+3] = .99;
-		coords[8*n+4] = x_;  // bas droit
-		coords[8*n+5] = 0.;
-		coords[8*n+6] = x;  // bas gauche
-		coords[8*n+7] = 0.;
-		
-		vertices[12*n+0] = (x-.5) * (1-t);
-		vertices[12*n+1] = 1.;
-		vertices[12*n+2] = (i&1 ? -t : 0.);
-		
-		vertices[12*n+3] = (x_-.5) * (1-t);
-		vertices[12*n+4] = 1.;
-		vertices[12*n+5] = (i&1 ? 0. : -t);
-		
-		vertices[12*n+6] = (x_-.5) * (1-t);
-		vertices[12*n+7] = 0.;
-		vertices[12*n+8] = (i&1 ? 0. : -t);
-		
-		vertices[12*n+9] = (x-.5) * (1-t);
-		vertices[12*n+10] = 0.;
-		vertices[12*n+11] = (i&1 ? -t : 0.);
-		
-		n ++;
-	}
-	
-	glEnableClientState (GL_TEXTURE_COORD_ARRAY);
-	glEnableClientState (GL_VERTEX_ARRAY);
-	
-	glScalef (iWidth, iHeight, iHeight/2);
+	glUniform1i (s_folding_tex, 0);
+	glActiveTexture (GL_TEXTURE0);
 	glBindTexture (GL_TEXTURE_2D, pDock->iRedirectedTexture);
-	glTexCoordPointer (2, GL_FLOAT, 2 * sizeof(GLfloat), coords);
-	glVertexPointer (3, GL_FLOAT, 3 * sizeof(GLfloat), vertices);
-	glDrawArrays (GL_QUADS, 0, n * 4);
+	glEnable (GL_BLEND);
+	glBlendFunc (GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+	glEnable (GL_DEPTH_TEST);
 	
-	glDisableClientState (GL_TEXTURE_COORD_ARRAY);
-	glDisableClientState (GL_VERTEX_ARRAY);
-	
-	gldi_gl_container_set_ortho_view (CAIRO_CONTAINER (pDock));
-	glPopMatrix ();
-	
-	if (!pDock->container.bIsHorizontal || !pDock->container.bDirectionUp)
-	{
-		glMatrixMode(GL_TEXTURE);
-		glLoadIdentity ();
-		glMatrixMode(GL_MODELVIEW);
-	}
-	_cairo_dock_disable_texture ();
+	glBindBuffer (GL_ARRAY_BUFFER, s_folding_vb);
+	glEnableVertexAttribArray (s_folding_pos);
+	glVertexAttribPointer (s_folding_pos, 3, GL_FLOAT, GL_FALSE, 0, 0);
+
+	glDrawArrays (GL_TRIANGLE_STRIP, 0, 2 * (NB_POINTS2 + 1));
+
+	glDisable (GL_DEPTH_TEST);
+	glDisableVertexAttribArray (s_folding_pos);
+	glBindBuffer (GL_ARRAY_BUFFER, 0);
+	glUseProgram (0);
 }
-*/
+
 void cairo_dock_register_hiding_effects (void)
 {
 	CairoDockHidingEffect *p;
 	p = g_new0 (CairoDockHidingEffect, 1);
 	p->cDisplayedName = _("Move down");
-	// p->init = _init_opengl;
 	p->pre_render = _pre_render_move_down;
-	// p->pre_render_opengl = _pre_render_opengl;
-	// p->post_render_opengl = _post_render_move_down_opengl;
+	if (g_bUseOpenGL && _compile_move_down_program ())
+	{
+		p->init = _init_opengl;
+		p->pre_render_opengl = _pre_render_opengl;
+		p->post_render_opengl = _post_render_move_down_opengl;
+	}
 	cairo_dock_register_hiding_effect ("Move down", p);
 	
 	p = g_new0 (CairoDockHidingEffect, 1);
 	p->cDisplayedName = _("Fade out");
-	p->init = _init_fade_out;
-	// p->pre_render_opengl = _pre_render_fade_out_opengl;
+	p->init = _init_opengl;
+	p->pre_render_opengl = _pre_render_opengl;
 	p->post_render = _post_render_fade_out;
-	// p->post_render_opengl = _post_render_fade_out_opengl;
+	p->post_render_opengl = _post_render_fade_out_opengl;
 	cairo_dock_register_hiding_effect ("Fade out", p);
 	
 	p = g_new0 (CairoDockHidingEffect, 1);
 	p->cDisplayedName = _("Semi transparent");
-	p->init = _init_fade_out;
-	// p->pre_render_opengl = _pre_render_fade_out_opengl;
+	p->init = _init_opengl;
+	p->pre_render_opengl = _pre_render_opengl;
 	p->post_render = _post_render_semi_transparent;
-	// p->post_render_opengl = _post_render_semi_transparent_opengl;
+	p->post_render_opengl = _post_render_semi_transparent_opengl;
 	p->bCanDisplayHiddenDock = TRUE;
 	cairo_dock_register_hiding_effect ("Semi transparent", p);
 	
@@ -621,15 +449,18 @@ void cairo_dock_register_hiding_effects (void)
 	p->cDisplayedName = _("Zoom out");
 	p->init = _init_opengl;
 	p->pre_render = _pre_render_zoom;
-	// p->pre_render_opengl = _pre_render_opengl;
-	// p->post_render_opengl = _post_render_zoom_opengl;
+	p->pre_render_opengl = _pre_render_opengl;
+	p->post_render_opengl = _post_render_zoom_opengl;
 	cairo_dock_register_hiding_effect ("Zoom out", p);
 	
 	p = g_new0 (CairoDockHidingEffect, 1);
 	p->cDisplayedName = _("Folding");
-	p->init = _init_opengl;
 	p->pre_render = _pre_render_folding;
-	// p->pre_render_opengl = _pre_render_opengl;
-	// p->post_render_opengl = _post_render_folding_opengl;
+	if (g_bUseOpenGL && _compile_folding_program ())
+	{
+		p->init = _init_opengl;
+		p->pre_render_opengl = _pre_render_opengl;
+		p->post_render_opengl = _post_render_folding_opengl;
+	}
 	cairo_dock_register_hiding_effect ("Folding", p);
 }
