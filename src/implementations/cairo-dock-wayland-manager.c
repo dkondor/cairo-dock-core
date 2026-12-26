@@ -52,7 +52,7 @@
 #include "cairo-dock-wayfire-integration.h"
 #include "cairo-dock-wayland-wm.h"
 #endif
-// #include "cairo-dock-wayland-hotspots.h"
+#include "cairo-dock-wayland-hotspots.h"
 #define _MANAGER_DEF_
 #include "cairo-dock-wayland-manager-priv.h"
 
@@ -470,14 +470,14 @@ static void init (void)
 		cmb.set_monitor = _layer_shell_move_to_monitor;
 	}
 #endif
-/*	GldiWaylandHotspotsType hotspots_type = gldi_wayland_hotspots_try_init (registry);
+	GldiWaylandHotspotsType hotspots_type = gldi_wayland_hotspots_try_init (registry);
 
 	if (hotspots_type != GLDI_WAYLAND_HOTSPOTS_NONE)
 	{
 		cmb.update_polling_screen_edge = gldi_wayland_hotspots_update;
 		if (hotspots_type == GLDI_WAYLAND_HOTSPOTS_WAYFIRE)
 			s_CompositorType = WAYLAND_COMPOSITOR_WAYFIRE;
-	}*/
+	}
 #ifdef HAVE_WAYLAND_PROTOCOLS
 	gboolean bWayfire = cd_init_wayfire_backend (registry);
 	if (bWayfire)

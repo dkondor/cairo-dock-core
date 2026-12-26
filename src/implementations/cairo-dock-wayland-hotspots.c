@@ -291,6 +291,8 @@ static void _wf_shell_destroy_hotspot (output_hotspots_base *base, int j)
 typedef struct _layer_shell_hotspots {
 	struct _output_hotspots_base base;
 	GtkWidget *hotspots[4]; // each output has four possible hotspots, each hotspot has a corresponding GtkWindow
+	int w[4]; // last width set for each GtkWindow
+	int h[4]; // last height set for each GtkWindow
 } layer_shell_hotspots;
 
 
@@ -311,7 +313,7 @@ static void _layer_shell_destroy_hotspot (output_hotspots_base *base, int j)
 	}
 	if (output->hotspots[j])
 	{
-		gtk_widget_destroy (output->hotspots[j]);
+		gtk_window_destroy (GTK_WINDOW (output->hotspots[j]));
 		output->hotspots[j] = NULL;
 	}
 }
@@ -331,21 +333,21 @@ static gboolean _layer_shell_hotspot_trigger (hotspot_hit *hit)
 	return FALSE;
 }
 
-static void _layer_shell_enter (GtkWidget* pWidget, G_GNUC_UNUSED GdkEventCrossing* pEvent, layer_shell_hotspots *output)
+static void _layer_shell_enter (GtkEventControllerMotion *pCtrl, G_GNUC_UNUSED gdouble x, G_GNUC_UNUSED gdouble y, layer_shell_hotspots *output)
 {
 	cd_debug ("_layer_shell_enter\n");
 	int j;
-	for (j = 0; j < 4; j++) if (output->hotspots[j] == pWidget) break;
+	for (j = 0; j < 4; j++) if (output->hotspots[j] == gtk_event_controller_get_widget (GTK_EVENT_CONTROLLER (pCtrl))) break;
 	if (j == 4) return;
 	
 	output->base.hit[j].timeout = g_timeout_add (myDocksParam.iUnhideDockDelay, (GSourceFunc)_layer_shell_hotspot_trigger, output->base.hit + j);
 }
 
-static void _layer_shell_leave (GtkWidget* pWidget, G_GNUC_UNUSED GdkEventCrossing* pEvent, layer_shell_hotspots *output)
+static void _layer_shell_leave (GtkEventControllerMotion *pCtrl, layer_shell_hotspots *output)
 {
 	cd_debug ("_layer_shell_leave\n");
 	int j;
-	for (j = 0; j < 4; j++) if (output->hotspots[j] == pWidget) break;
+	for (j = 0; j < 4; j++) if (output->hotspots[j] == gtk_event_controller_get_widget (GTK_EVENT_CONTROLLER (pCtrl))) break;
 	if (j == 4) return;
 	
 	if (output->base.hit[j].timeout)
@@ -391,25 +393,28 @@ static void _layer_shell_update_hotspot (output_hotspots_base *base, int j)
 	
 	if (output->hotspots[j])
 	{
-		gint w, h;
-		gtk_window_get_size (GTK_WINDOW (output->hotspots[j]), &w, &h);
-		if (w != W || h != H) gtk_window_resize (GTK_WINDOW (output->hotspots[j]), W, H);
+		if (output->w[j] != W || output->h[j] != H)
+		{
+			gtk_window_set_default_size (GTK_WINDOW (output->hotspots[j]), W, H);
+			output->w[j] = W;
+			output->h[j] = H;
+		}
 		return;
 	}
 	else
 	{
 		cd_debug ("creating hotspot (%d, %dx%d)\n", j, W, H);
 		
-		GtkWidget *widget = gtk_window_new (GTK_WINDOW_TOPLEVEL);
+		GtkWidget *widget = gtk_window_new ();
 		GtkWindow *window = GTK_WINDOW (widget);
 		if (!widget) return;
 		
 		gtk_layer_init_for_window (window);
-		gtk_window_set_default_size(window, W, H);
-		gtk_widget_set_size_request(widget, W, H);
-		gtk_widget_set_app_paintable (widget, TRUE);
+		gtk_window_set_default_size (window, W, H);
+		output->w[j] = W;
+		output->h[j] = H;
 		gtk_window_set_decorated (window, FALSE);
-		gtk_widget_set_opacity (widget, 0.); // not sure if this is needed (by default, the window is transparent?)
+		gtk_widget_set_opacity (widget, 0.);
 		
 		gtk_layer_set_keyboard_mode (window, GTK_LAYER_SHELL_KEYBOARD_MODE_NONE);
 		gtk_layer_set_namespace (window, "cairo-dock-edge-hotspot");
@@ -418,14 +423,14 @@ static void _layer_shell_update_hotspot (output_hotspots_base *base, int j)
 		gtk_layer_set_exclusive_zone (window, -1); // -1 means keep at the screen edge even if there are other layer-shell surfaces there
 		gtk_layer_set_layer (window, GTK_LAYER_SHELL_LAYER_TOP);
 
-		gtk_widget_add_events (widget, GDK_ENTER_NOTIFY_MASK | GDK_LEAVE_NOTIFY_MASK);
-		g_signal_connect (G_OBJECT (widget), "enter-notify-event", G_CALLBACK (_layer_shell_enter), output);
-		g_signal_connect (G_OBJECT (widget), "leave-notify-event", G_CALLBACK (_layer_shell_leave), output);
-	
+		GtkEventController *pEventMotion = gtk_event_controller_motion_new ();
+		g_signal_connect (G_OBJECT (pEventMotion), "enter", G_CALLBACK (_layer_shell_enter), output);
+		g_signal_connect (G_OBJECT (pEventMotion), "leave", G_CALLBACK (_layer_shell_leave), output);
+		gtk_widget_add_controller (widget, pEventMotion);
 		
 		output->hotspots[j] = widget;
 		
-		gtk_widget_show_all (widget);
+		gtk_widget_set_visible (widget, TRUE);
 	}
 }
 #endif // HAVE_GTK_LAYER_SHELL
