@@ -57,6 +57,13 @@ void gldi_gl_container_set_ortho_view (GldiContainer *pContainer);
 void gldi_gl_container_set_ortho_view_for_icon (Icon *pIcon);
 
 
+/** Try to make current an OpenGL context that is not associated with any
+*container, but is suitable for rendering to offscreen targets (i.e. textures).
+*The caller must attach an FBO and a texture before rendering.
+*@return TRUE if a context was successfully set up.
+*/
+gboolean gldi_gl_offscreen_context_make_current (void);
+
 /** Create and compile an OpenGL program used for rendering. You need to call this function with a valid GL context.
 *@param cVertexShader source code of the vertex shader to use
 *@param uVLen length of the vertex shader source code or 0 if it is null terminated

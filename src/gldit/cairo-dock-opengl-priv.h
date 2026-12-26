@@ -110,13 +110,6 @@ GLuint gldi_gl_texture_from_pixmap (Window Xid, Pixmap iBackingPixmap);
 */
 gboolean gldi_gl_container_make_current (GldiContainer *pContainer);
 
-/** Try to make current an OpenGL context that is not associated with any
-*container, but is suitable for rendering to offscreen targets (i.e. textures).
-*The caller must attach an FBO and a texture before rendering.
-*@return TRUE if a context was successfully set up.
-*/
-gboolean gldi_gl_offscreen_context_make_current (void);
-
 /** Start drawing on a Container's OpenGL context.
 *@param pContainer the container
 *@param pArea optional area to clip the drawing (NULL to draw on the whole Container)
