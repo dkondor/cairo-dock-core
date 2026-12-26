@@ -196,7 +196,12 @@ static gboolean _render (GtkGLArea *pArea, G_GNUC_UNUSED GdkGLContext *pContext,
 	
 	//!! TODO: make these part of gldi_gl_container_begin_draw_full()? It seems very simple though
 	glClearColor (0.0, 0.0, 0.0, 0.0);
-	glClear (GL_COLOR_BUFFER_BIT);
+	glClear (GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+	glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+	glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+	// glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR); -- does not work (as well as expected: borders
+	// glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR); -- of rotated labels have aliasing artifacts)
+	glDisable (GL_DEPTH_TEST); // we have a depth buffer, but do not use it by default
 	
 	if (! bIsLoading)
 	{

@@ -703,6 +703,8 @@ static void init_object (GldiObject *obj, gpointer attr)
 	{
 		GtkWidget *gl_area = gtk_gl_area_new ();
 		gtk_gl_area_set_allowed_apis (GTK_GL_AREA (gl_area), GDK_GL_API_GLES);
+		gtk_gl_area_set_required_version (GTK_GL_AREA (gl_area), 2, 0);
+		gtk_gl_area_set_has_depth_buffer (GTK_GL_AREA (gl_area), TRUE);
 		gtk_widget_set_hexpand (gl_area, TRUE);
 		gtk_widget_set_vexpand (gl_area, TRUE);
 		if (cattr->bIsPopup) gtk_popover_set_child (GTK_POPOVER (pWindow), gl_area);
