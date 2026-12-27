@@ -289,19 +289,23 @@ void gldi_gl_render_texture_with_transform (GLuint iTexture, const cairo_matrix_
 	_render_texture (iTexture, mat, alpha);
 }
 
+static void _calculate_transform (double x, double y, double w, double h, int vp_w, int vp_h, double rot, cairo_matrix_t *tr)
+{
+	cairo_matrix_init_identity (tr); // note: transformations need to be given in the "inverse" order; logically, they apply from bottom to top
+	cairo_matrix_translate (tr, -1.0, -1.0); // 5. we subtract 1, so that x and y are in device coordinates (i.e. in the [-1, 1] interval)
+	cairo_matrix_scale (tr, 2.0 / vp_w, 2.0 / vp_h); // 4. we normalize coordinates by the viewport size (x and y now in the [0, 2] interval)
+	cairo_matrix_translate (tr, x + 0.5 * w, y + 0.5 * h); // 3. we move the rotated rectangle to its final position (coordinates are for the center point)
+	cairo_matrix_rotate (tr, -rot); // 2. we rotate our rectangle as needed
+	cairo_matrix_scale (tr, 0.5 * w, 0.5 * h); // 1. we scale the coordinates to get a rectangle of the correct size centered at the origin
+	// 0. we start from a square with x, y \in {-1, 1} (s_vertex_coords array above)
+}
+
 void gldi_gl_render_texture (GLuint iTexture, int x, int y, int w, int h, int vp_w, int vp_h, float alpha, double rot)
 {
 	if (! (vp_w > 0 && vp_h > 0)) return;
 	
 	cairo_matrix_t tr;
-	cairo_matrix_init_identity (&tr); // note: transformations need to be given in the "inverse" order; logically, they apply from bottom to top
-	cairo_matrix_translate (&tr, -1.0, -1.0); // 5. we subtract 1, so that x and y are in device coordinates (i.e. in the [-1, 1] interval)
-	cairo_matrix_scale (&tr, 2.0 / vp_w, 2.0 / vp_h); // 4. we normalize coordinates by the viewport size (x and y now in the [0, 2] interval)
-	cairo_matrix_translate (&tr, x + 0.5 * w, y + 0.5 * h); // 3. we move the rotated rectangle to its final position (coordinates are for the center point)
-	cairo_matrix_rotate (&tr, -rot); // 2. we rotate our rectangle as needed
-	cairo_matrix_scale (&tr, 0.5 * w, 0.5 * h); // 1. we scale the coordinates to get a rectangle of the correct size centered at the origin
-	// 0. we start from a square with x, y \in {-1, 1} (s_vertex_coords array above)
-	
+	_calculate_transform (x, y, w, h, vp_w, vp_h, rot, &tr);
 	gldi_gl_render_texture_with_transform (iTexture, &tr, alpha);
 }
 
@@ -350,7 +354,22 @@ void gldi_gl_draw_rectangle (int x, int y, int w, int h, int vp_w, int vp_h, int
 	glUseProgram (0);
 }
 
-
+void gldi_gl_get_icon_transform (const CairoIconRenderParams *pars, gboolean bFloorX, gboolean bFloorY, cairo_matrix_t *tr)
+{
+	cd_return_if_fail (pars->vp_w > 0 && pars->vp_h > 0);
+	
+	double scale = pars->scale;
+	double x = (pars->x + pars->dx + (1.0 - pars->sx) * pars->w * 0.5) * scale;
+	if (bFloorX) x = floor (x);
+	double y = (pars->y + pars->dy + pars->h * pars->sy + (1.0 - pars->sy) * pars->h * 0.5) * scale;
+	y = pars->vp_h - (bFloorY ? floor (y) : y);
+	double w = pars->w * pars->sx * scale;
+	if (bFloorX) w = floor (w);
+	double h = pars->h * pars->sy * scale;
+	if (bFloorY) h = floor (h);
+	
+	_calculate_transform (x, y, w, h, pars->vp_w, pars->vp_h, pars->rot_orig + pars->rot_extra, tr);
+}
 
 /**********************************************************************/
 
@@ -530,18 +549,11 @@ void cairo_dock_draw_icon_reflect_opengl (Icon *pIcon, CairoDock *pDock)
 	}
 }
 
-void cairo_dock_draw_icon_opengl (Icon *pIcon, CairoDock *pDock, const CairoIconRenderParams *pars)
+void cairo_dock_draw_icon_opengl (Icon *pIcon, G_GNUC_UNUSED CairoDock *pDock, const CairoIconRenderParams *pars)
 {
-	GdkSurface *window = gldi_container_get_gdk_window (CAIRO_CONTAINER (pDock));
-	int scale = window ? gdk_surface_get_scale_factor (window) : 1;
-	
-	gldi_gl_render_texture (pIcon->image.iTexture,
-		floor ((pars->x + pars->dx + (1.0 - pars->sx) * pars->w * 0.5) * scale),
-		pars->vp_h - floor ((pars->y + pars->dy + pars->h * pars->sy + (1.0 - pars->sy) * pars->h * 0.5) * scale),
-		floor (pars->w * pars->sx * scale),
-		floor (pars->h * pars->sy * scale),
-		pars->vp_w, pars->vp_h, pIcon->fAlpha,
-		pars->rot_orig + pars->rot_extra);
+	cairo_matrix_t tr;
+	gldi_gl_get_icon_transform (pars, TRUE, TRUE, &tr);
+	gldi_gl_render_texture_with_transform (pIcon->image.iTexture, &tr, pIcon->fAlpha);
 	
 	//!! TODO: reflection
 	// cairo_dock_draw_icon_reflect_opengl (pIcon, pDock);

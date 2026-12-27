@@ -89,6 +89,16 @@ void gldi_gl_paint_texture (GLuint iTexture, gboolean bFlipY, float alpha);
 */
 void gldi_gl_draw_rectangle (int x, int y, int w, int h, int vp_w, int vp_h, int r, int lw, GldiColor *pFillColor, GldiColor *pLineColor);
 
+/** Calculate the 2D transform necessary to render an icon according to the parameters given.
+*@param pars the icon rendering parameters as calculated by the renderer with any further adjustments by effects
+*@param bFloorX whether to round down x coordinates and width
+*@param bFloorY whether to round down y coordinates and height
+*@param tr location of the transformation matrix to generate; the generated matrix will be suitable to render the icon's
+*          texture given the viewport in pars assuming an unit input rectangle ({-1; 1} x {-1; 1}).
+*/
+void gldi_gl_get_icon_transform (const CairoIconRenderParams *pars, gboolean bFloorX, gboolean bFloorY, cairo_matrix_t *tr);
+
+
 /*************************************************************************************/
 
 
