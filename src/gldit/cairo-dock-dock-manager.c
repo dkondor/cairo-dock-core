@@ -112,15 +112,21 @@ static gboolean _free_one_dock (G_GNUC_UNUSED const gchar *cDockName, CairoDock 
 }
 void cairo_dock_reset_docks_table (void)
 {
-	// need to free this first as calls from reset_object might end up accessing elements in it
+	// need to unset this first as calls from reset_object might end up accessing elements in it
 	// (specifically screen edge monitoring would re-check based on this whether to keep polling)
-	g_list_free (s_pRootDockList);
+	GList *tmp = s_pRootDockList;
 	s_pRootDockList = NULL;
+	g_list_free_full (tmp, (GDestroyNotify)gldi_object_unref);
 	
-	s_bResetAll = TRUE;
-	g_hash_table_foreach_remove (s_hDocksTable, (GHRFunc) _free_one_dock, NULL);
+	if (g_hash_table_size (s_hDocksTable))
+	{
+		cd_warning ("Dangling subdock found");
+		s_bResetAll = TRUE;
+		g_hash_table_foreach_remove (s_hDocksTable, (GHRFunc) _free_one_dock, NULL);
+		s_bResetAll = FALSE;
+	}
+	
 	g_pMainDock = NULL;
-	s_bResetAll = FALSE;
 }
 
 
@@ -2429,7 +2435,7 @@ static void reset_object (GldiObject *obj)
 	if (! s_bResetAll)
 	{
 		g_hash_table_remove (s_hDocksTable, pDock->cDockName);
-		s_pRootDockList = g_list_remove (s_pRootDockList, pDock);
+		if (s_pRootDockList) s_pRootDockList = g_list_remove (s_pRootDockList, pDock);
 	}
 	
 	// stop the mouse scrutation + dock visibility polling
