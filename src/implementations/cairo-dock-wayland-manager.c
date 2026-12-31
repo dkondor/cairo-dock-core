@@ -175,8 +175,10 @@ static void _set_keep_below (GldiContainer *pContainer, gboolean bKeepBelow)
 	gtk_layer_set_layer (window, bKeepBelow ? GTK_LAYER_SHELL_LAYER_BOTTOM : GTK_LAYER_SHELL_LAYER_TOP);
 }
 
-static void _layer_shell_init_for_window (GldiContainer *pContainer, const gchar *cNamespace)
+static void _layer_shell_init_for_window (GldiContainer *pContainer, gboolean bIsMainDock, const gchar *cNamespace)
 {
+	if (!bIsMainDock) return; // nothing to do for non main docks (popups or desklets
+	
 	GtkWindow* window = GTK_WINDOW (pContainer->pWidget);
 	
 	gtk_layer_init_for_window (window);
@@ -465,7 +467,7 @@ static void init (void)
 	if (s_bHave_Layer_Shell)
 	{
 		cmb.reserve_space = _layer_shell_reserve_space;
-		cmb.init_layer = _layer_shell_init_for_window;
+		cmb.init_container = _layer_shell_init_for_window;
 		cmb.set_keep_below = _set_keep_below;
 		cmb.set_monitor = _layer_shell_move_to_monitor;
 	}
