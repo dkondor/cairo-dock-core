@@ -1282,16 +1282,62 @@ static void _present (GldiContainer *pContainer)
 
 static void _set_keep_below (GldiContainer *pContainer, gboolean bKeepBelow)
 {
-	cd_warning ("not implemented"); // TODO: need to set X11 property ourselves?
-	// gtk_window_set_keep_below (GTK_WINDOW (pContainer->pWidget), bKeepBelow);
+	GdkSurface *surface = gldi_container_get_gdk_window (pContainer);
+	cd_return_if_fail (surface != NULL); // TODO: save the state for the _container_realized() callback below
+	
+	Window xid = gdk_x11_surface_get_xid (surface);
+	if (bKeepBelow)
+	{
+		cairo_dock_set_xwindow_above (xid, FALSE);
+		cairo_dock_set_xwindow_below (xid, TRUE);
+	}
+	else
+	{
+		cairo_dock_set_xwindow_below (xid, FALSE);
+		cairo_dock_set_xwindow_above (xid, TRUE);
+	}
 }
 
+static void _container_realized (GtkWidget *pWidget, G_GNUC_UNUSED gpointer user_data)
+{
+	GdkSurface *surface = gtk_native_get_surface (gtk_widget_get_native (pWidget));
+	Window xid = gdk_x11_surface_get_xid (surface);
+	cairo_dock_set_xwindow_type_dock (xid);
+}
+
+static void _container_mapped (GtkWidget *pWidget, G_GNUC_UNUSED gpointer user_data)
+{
+	GdkSurface *surface = gtk_native_get_surface (gtk_widget_get_native (pWidget));
+	Window xid = gdk_x11_surface_get_xid (surface);
+	cairo_dock_setup_container (xid);
+}
+
+static void _init_container (GldiContainer *pContainer, gboolean bIsMainDock, G_GNUC_UNUSED const gchar *cNamespace)
+{
+	if (bIsMainDock) g_signal_connect (pContainer->pWidget, "realize", G_CALLBACK (_container_realized), NULL);
+	g_signal_connect (pContainer->pWidget, "map", G_CALLBACK (_container_mapped), NULL);
+}
+
+typedef struct _pos {
+	int x, y;
+	gulong signal_id;
+} CDX11WindowPosition;
+static void _move_on_realize (GtkWidget *pWidget, gpointer user_data)
+{
+	CDX11WindowPosition *pos = (CDX11WindowPosition*)user_data;
+	cairo_dock_move_xwindow_to_absolute_position (
+		gdk_x11_surface_get_xid (gtk_native_get_surface (gtk_widget_get_native (pWidget))),
+		0, pos->x, pos->y);
+	g_signal_handler_disconnect (pWidget, pos->signal_id); // we only need this signal once
+	g_free (pos);
+}
 static void _move_resize_dock (CairoDock *pDock)
 {
 	int iNewWidth = pDock->iMaxDockWidth;
 	int iNewHeight = pDock->iMaxDockHeight;
 	int iNewPositionX, iNewPositionY;
 	cairo_dock_get_window_position_at_balance (pDock, iNewWidth, iNewHeight, &iNewPositionX, &iNewPositionY);
+	
 	/* We can't intercept the case where the new dimensions == current ones
 	 * because we can have 2 resizes at the "same" time and they will cancel
 	 * themselves (remove + insert of one icon). We need 2 configure otherwise
@@ -1299,28 +1345,27 @@ static void _move_resize_dock (CairoDock *pDock)
 	 */
 	// g_print (" -> %dx%d (%dx%d), %d;%d\n", iNewWidth, iNewHeight, pDock->container.iWidth, pDock->container.iHeight, iNewPositionX, iNewPositionY);
 
-	cd_warning ("not implemented");
-	
-	/*
-	if (pDock->container.bIsHorizontal)
+	if (!pDock->container.bIsHorizontal)
 	{
-		gdk_window_move_resize (gldi_container_get_gdk_window (CAIRO_CONTAINER (pDock)),
-				iNewPositionX,
-				iNewPositionY,
-				iNewWidth,
-				iNewHeight);
-		// When we have two gdk_window_move_resize in a row, Compiz will
-		// disturbed and it will block the draw of the dock. It seems Compiz
-		// sends too much 'configure' compare to Metacity. 
+		int tmp = iNewPositionX;
+		iNewPositionX = iNewPositionY;
+		iNewPositionY = tmp;
+	}
+	GdkSurface *surface = gldi_container_get_gdk_window (&pDock->container);
+	if (surface)
+	{
+		cairo_dock_move_xwindow_to_absolute_position (
+			gdk_x11_surface_get_xid (surface),
+			0, //!! TODO: desktop number (or split out this part) !!
+			iNewPositionX, iNewPositionY);
 	}
 	else
 	{
-		gdk_window_move_resize (gldi_container_get_gdk_window (CAIRO_CONTAINER (pDock)),
-				iNewPositionY,
-				iNewPositionX,
-				iNewHeight,
-				iNewWidth);
-	} */
+		CDX11WindowPosition *pos = g_new0 (CDX11WindowPosition, 1);
+		pos->x = iNewPositionX;
+		pos->y = iNewPositionY;
+		pos->signal_id = g_signal_connect (pDock->container.pWidget, "realize", G_CALLBACK (_move_on_realize), pos);
+	}
 }
 
 typedef struct {
@@ -1876,6 +1921,7 @@ static void init (void)
 	cmb.is_active = _is_active;
 	cmb.present = _present;
 	cmb.set_keep_below = _set_keep_below;
+	cmb.init_container = _init_container;
 	cmb.move_resize_dock = _move_resize_dock;
 	// cmb.update_polling_screen_edge = _update_polling_screen_edge;
 	cmb.can_reserve_space = _can_reserve_space;

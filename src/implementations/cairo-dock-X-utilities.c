@@ -73,6 +73,7 @@ static Atom s_aNetWmSticky;
 static Atom s_aNetWmHidden;
 static Atom s_aNetWmFullScreen;
 static Atom s_aNetWmSkipTaskbar;
+static Atom s_aNetWmSkipPager;
 static Atom s_aNetWmMaximizedHoriz;
 static Atom s_aNetWmMaximizedVert;
 static Atom s_aNetWmDemandsAttention;
@@ -146,6 +147,7 @@ Display *cairo_dock_initialize_X_desktop_support (void)
     s_aNetWmSticky              = XInternAtom (s_XDisplay, "_NET_WM_STATE_STICKY", False);
     s_aNetWmHidden              = XInternAtom (s_XDisplay, "_NET_WM_STATE_HIDDEN", False);
     s_aNetWmSkipTaskbar         = XInternAtom (s_XDisplay, "_NET_WM_STATE_SKIP_TASKBAR", False);
+    s_aNetWmSkipPager           = XInternAtom (s_XDisplay, "_NET_WM_STATE_SKIP_PAGER", False);
     s_aNetWmMaximizedHoriz      = XInternAtom (s_XDisplay, "_NET_WM_STATE_MAXIMIZED_HORZ", False);
     s_aNetWmMaximizedVert       = XInternAtom (s_XDisplay, "_NET_WM_STATE_MAXIMIZED_VERT", False);
     s_aNetWmDemandsAttention    = XInternAtom (s_XDisplay, "_NET_WM_STATE_DEMANDS_ATTENTION", False);
@@ -646,19 +648,16 @@ void cairo_dock_set_xwindow_mask (Window Xid, long iMask)
 	XSelectInput (s_XDisplay, Xid, iMask);  // c'est le 'event_mask' d'un XSetWindowAttributes.
 }
 
-/*void cairo_dock_set_xwindow_type_hint (int Xid, const gchar *cWindowTypeName)
+void cairo_dock_set_xwindow_type_dock (int Xid)
 {
 	cd_return_if_fail (Xid > 0);
-	
-	gulong iWindowType = XInternAtom (s_XDisplay, cWindowTypeName, False);
-	cd_debug ("%s (%d, %s=%d)", __func__, Xid, cWindowTypeName, iWindowType);
 	
 	XChangeProperty (s_XDisplay,
 		Xid,
 		s_aNetWmWindowType,
 		XA_ATOM, 32, PropModeReplace,
-		(guchar *) &iWindowType, 1);
-}*/
+		(guchar *)&s_aNetWmWindowTypeDock, 1);
+}
 
 
 void cairo_dock_set_xicon_geometry (int Xid, int iX, int iY, int iWidth, int iHeight)
@@ -794,7 +793,7 @@ static void _cairo_dock_change_window_state (Window Xid, gulong iNewValue, Atom 
 		SubstructureRedirectMask | SubstructureNotifyMask,
 		&xClientMessage);
 
-	cairo_dock_set_xwindow_timestamp (Xid, cairo_dock_get_xwindow_timestamp (root));
+	// cairo_dock_set_xwindow_timestamp (Xid, cairo_dock_get_xwindow_timestamp (root));
 	XFlush (s_XDisplay);
 }
 void cairo_dock_maximize_xwindow (Window Xid, gboolean bMaximize)
@@ -812,11 +811,55 @@ void cairo_dock_set_xwindow_above (Window Xid, gboolean bAbove)
 	_cairo_dock_change_window_state (Xid, bAbove, s_aNetWmAbove, 0);
 }
 
+void cairo_dock_set_xwindow_below (Window Xid, gboolean bBelow)
+{
+	_cairo_dock_change_window_state (Xid, bBelow, s_aNetWmBelow, 0);
+}
+
 void cairo_dock_set_xwindow_sticky (Window Xid, gboolean bSticky)
 {
 	_cairo_dock_change_window_state (Xid, bSticky, s_aNetWmSticky, 0);
 }
 
+void cairo_dock_setup_container (Window Xid)
+{
+	XEvent xClientMessage;
+	Window root = DefaultRootWindow (s_XDisplay);
+	
+	xClientMessage.xclient.type = ClientMessage;
+	xClientMessage.xclient.serial = 0;
+	xClientMessage.xclient.send_event = True;
+	xClientMessage.xclient.display = s_XDisplay;
+	xClientMessage.xclient.window = Xid;
+	xClientMessage.xclient.message_type = s_aNetWmState;
+	xClientMessage.xclient.format = 32;
+	
+	// remove attention added by GDK
+	
+	xClientMessage.xclient.data.l[0] = 0;
+	xClientMessage.xclient.data.l[1] = s_aNetWmDemandsAttention;
+	xClientMessage.xclient.data.l[2] = 0;
+	xClientMessage.xclient.data.l[3] = 1;
+	xClientMessage.xclient.data.l[4] = 0;
+	XSendEvent (s_XDisplay, root, False, SubstructureRedirectMask | SubstructureNotifyMask, &xClientMessage);
+	
+	xClientMessage.xclient.data.l[0] = 1;
+	xClientMessage.xclient.data.l[1] = s_aNetWmSkipPager;
+	xClientMessage.xclient.data.l[2] = s_aNetWmSkipTaskbar;
+	xClientMessage.xclient.data.l[3] = 1;
+	xClientMessage.xclient.data.l[4] = 0;
+	XSendEvent (s_XDisplay, root, False, SubstructureRedirectMask | SubstructureNotifyMask, &xClientMessage);
+	
+	xClientMessage.xclient.data.l[0] = 1;
+	xClientMessage.xclient.data.l[1] = s_aNetWmAbove;
+	xClientMessage.xclient.data.l[2] = s_aNetWmSticky;
+	xClientMessage.xclient.data.l[3] = 1;
+	xClientMessage.xclient.data.l[4] = 0;
+	XSendEvent (s_XDisplay, root, False, SubstructureRedirectMask | SubstructureNotifyMask, &xClientMessage);
+	
+	// cairo_dock_set_xwindow_timestamp (Xid, cairo_dock_get_xwindow_timestamp (root));
+	XFlush (s_XDisplay);
+}
 
 void cairo_dock_move_xwindow_to_absolute_position (Window Xid, int iDesktopNumber, int iPositionX, int iPositionY)  // dans le referentiel du viewport courant.
 {

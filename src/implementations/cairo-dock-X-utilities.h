@@ -89,7 +89,7 @@ void cairo_dock_set_xwindow_timestamp (Window Xid, gulong iTimeStamp);
 
 void cairo_dock_set_xwindow_mask (Window Xid, long iMask);
 
-//void cairo_dock_set_xwindow_type_hint (int Xid, const gchar *cWindowTypeName);
+void cairo_dock_set_xwindow_type_dock (int Xid);
 void cairo_dock_set_xicon_geometry (int Xid, int iX, int iY, int iWidth, int iHeight);
 
 void cairo_dock_close_xwindow (Window Xid);
@@ -100,9 +100,12 @@ void cairo_dock_lower_xwindow (Window Xid);
 void cairo_dock_maximize_xwindow (Window Xid, gboolean bMaximize);
 void cairo_dock_set_xwindow_fullscreen (Window Xid, gboolean bFullScreen);
 void cairo_dock_set_xwindow_above (Window Xid, gboolean bAbove);
+void cairo_dock_set_xwindow_below (Window Xid, gboolean bBelow);
 void cairo_dock_set_xwindow_sticky (Window Xid, gboolean bSticky);
 void cairo_dock_move_xwindow_to_nth_desktop (Window Xid, int iDesktopNumber, int iDesktopViewportX, int iDesktopViewportY);
 void cairo_dock_set_xwindow_border (Window Xid, gboolean bWithBorder);
+
+void cairo_dock_setup_container (Window Xid);
 
 // GET //
 gulong cairo_dock_get_xwindow_timestamp (Window Xid);
