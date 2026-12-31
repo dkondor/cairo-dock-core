@@ -2381,7 +2381,8 @@ static void init_object (GldiObject *obj, gpointer attr)
 	if (!dattr->bSubDock)
 	{
 		cairo_dock_move_resize_dock (pDock); // update the window's size (was not done in cairo_dock_update_dock_size() yet)
-		gtk_window_present (GTK_WINDOW (pDock->container.pWidget)); // show the dock now
+		// we should not use gtk_window_present() as on X11, it will result in adding the _NET_WM_STATE_DEMANDS_ATTENTION property
+		gtk_widget_set_visible (pDock->container.pWidget, TRUE);
 	}
 }
 
