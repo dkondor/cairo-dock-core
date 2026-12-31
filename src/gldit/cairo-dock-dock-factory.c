@@ -2409,9 +2409,6 @@ void gldi_dock_init_internals (CairoDock *pDock)
 	
 	//\__________________ set up its window
 	GtkWidget *pWindow = pDock->container.pWidget;
-	//!! gtk_container_set_border_width (GTK_CONTAINER (pWindow), 0);
-	//!! gtk_window_set_gravity (GTK_WINDOW (pWindow), GDK_GRAVITY_STATIC);
-	//!! gtk_window_set_type_hint (GTK_WINDOW (pWindow), GDK_WINDOW_TYPE_HINT_DOCK);  // window must not be mapped
 	
 	//\__________________ connect to events.
 	g_signal_connect (G_OBJECT (pWindow), "draw",
@@ -2498,7 +2495,8 @@ CairoDock *gldi_dock_new (const gchar *cDockName)
 {
 	CairoDockAttr attr;
 	memset (&attr, 0, sizeof (CairoDockAttr));
-	attr.cDockName = cDockName;
+	attr.cattr.cName = cDockName;
+	attr.cattr.bIsMainDock = TRUE;
 	return (CairoDock*)gldi_object_new (&myDockObjectMgr, &attr);
 }
 
@@ -2507,7 +2505,7 @@ CairoDock *gldi_subdock_new (const gchar *cDockName, const gchar *cRendererName,
 	CairoDockAttr attr;
 	memset (&attr, 0, sizeof (CairoDockAttr));
 	attr.bSubDock = TRUE;
-	attr.cDockName = cDockName;
+	attr.cattr.cName = cDockName;
 	attr.cRendererName = cRendererName;
 	attr.pParentDock = pParentDock;
 	attr.pIconList = pIconList;

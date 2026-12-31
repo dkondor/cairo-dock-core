@@ -474,12 +474,6 @@ void gldi_container_present (GldiContainer *pContainer)
 		s_backend.present (pContainer);
 }
 
-void gldi_container_init_layer (GldiContainer *pContainer, const gchar *cNamespace)
-{
-	if (s_backend.init_layer)
-		s_backend.init_layer (pContainer, cNamespace);
-}
-
 void gldi_container_move_resize_dock (CairoDock *pDock)
 {
 	if (s_backend.move_resize_dock)
@@ -684,12 +678,12 @@ static void init_object (GldiObject *obj, gpointer attr)
 	// create a window
 	GtkWidget* pWindow = cattr->bIsPopup ? GTK_WIDGET(cd_popup_new ()) : GTK_WIDGET(cd_window_new ());
 	pContainer->pWidget = pWindow;
-	// gtk_window_set_default_size (pWindow, 1, 1);  // this should prevent having grey rectangles during the loading, when the window is mapped and rendered by the WM but not yet by us.
-	// gtk_window_resize (pWindow, 1, 1);
-	// gtk_window_set_skip_pager_hint (pWindow, TRUE); TODO: move to X11 backend: gdk_x11_surface_set_skip_pager_hint
-	// gtk_window_set_skip_taskbar_hint (pWindow, TRUE); -> gdk_x11_surface_set_skip_taskbar_hint
-	
-	//!! TODO: sticky on X11
+	if (!cattr->bIsPopup) {
+		gchar *cTitle = g_strdup_printf ("cairo-dock-%s", cattr->cName);
+		if (s_backend.init_container) s_backend.init_container (pContainer, cattr->bIsMainDock, cTitle);
+		gtk_window_set_title (GTK_WINDOW (pContainer->pWidget), cTitle);
+		g_free (cTitle);
+	}
 	
 	if (! cattr->bIsPopup)
 		g_signal_connect (G_OBJECT (pWindow),

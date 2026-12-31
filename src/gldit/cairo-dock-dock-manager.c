@@ -2261,11 +2261,11 @@ static void init_object (GldiObject *obj, gpointer attr)
 	CairoDockAttr *dattr = (CairoDockAttr*)attr;
 	
 	// check everything is ok
-	cd_return_if_fail (dattr != NULL && dattr->cDockName != NULL);
+	cd_return_if_fail (dattr != NULL && dattr->cattr.cName != NULL);
 	
-	if (g_hash_table_lookup (s_hDocksTable, dattr->cDockName) != NULL)
+	if (g_hash_table_lookup (s_hDocksTable, dattr->cattr.cName) != NULL)
 	{
-		cd_warning ("a dock with the name '%s' is already registered", dattr->cDockName);
+		cd_warning ("a dock with the name '%s' is already registered", dattr->cattr.cName);
 		return;
 	}
 
@@ -2281,11 +2281,6 @@ static void init_object (GldiObject *obj, gpointer attr)
 		// set it to improve the loading of icon images
 		pDock->iScaleFactor = pParentDock->iScaleFactor;
 	}
-	else { // only need to init layer-shell for main docks
-		gchar *cNamespace = g_strdup_printf ("cairo-dock-%s", dattr->cDockName);
-		gldi_container_init_layer (&(pDock->container), cNamespace);
-		g_free (cNamespace);
-	}
 	
 	//\__________________ init internals
 	gldi_dock_init_internals (pDock);
@@ -2293,7 +2288,7 @@ static void init_object (GldiObject *obj, gpointer attr)
 	// 	gtk_window_set_keep_above (GTK_WINDOW (pDock->container.pWidget), s_bKeepAbove);
 	
 	//\__________________ initialize its parameters (it's a root dock by default)
-	pDock->cDockName = g_strdup (dattr->cDockName);
+	pDock->cDockName = g_strdup (dattr->cattr.cName);
 	pDock->iAvoidingMouseIconType = -1;
 	pDock->fFlatDockWidth = - myIconsParam.iIconGap;
 	pDock->fMagnitudeMax = 1.;
@@ -2333,8 +2328,6 @@ static void init_object (GldiObject *obj, gpointer attr)
 	//\__________________ 
 	if (! dattr->bSubDock)
 	{
-		gtk_window_set_title (GTK_WINDOW (pDock->container.pWidget), "cairo-dock");
-		
 		//\__________________ register it as a main dock
 		s_pRootDockList = g_list_prepend (s_pRootDockList, pDock);
 	
@@ -2346,8 +2339,6 @@ static void init_object (GldiObject *obj, gpointer attr)
 	{
 		// mark as subdock
 		pDock->iRefCount = 1;
-		
-		// gtk_window_set_title (GTK_WINDOW (pDock->container.pWidget), "cairo-dock-sub");
 		
 		//\__________________ set additional params from its parent dock.
 		CairoDock *pParentDock = dattr->pParentDock;

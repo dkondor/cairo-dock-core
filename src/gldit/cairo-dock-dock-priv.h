@@ -37,7 +37,6 @@ typedef struct _CairoDockAttr CairoDockAttr;
 struct _CairoDockAttr {
 	// parent attributes
 	GldiContainerAttr cattr;
-	const gchar *cDockName;
 	const gchar *cRendererName;
 	GList *pIconList;
 	gboolean bSubDock;

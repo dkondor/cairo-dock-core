@@ -55,6 +55,8 @@ extern GldiObjectManager myContainerObjectMgr;
 struct _GldiContainerAttr {
 	gboolean bNoOpengl;
 	gboolean bIsPopup;
+	gboolean bIsMainDock; // will initialize layer-shell on Wayland
+	const char *cName; // will use cairo-dock-{cName} as the window title / layer-shell namespace
 };
 
 /// signals
