@@ -196,7 +196,7 @@ static void _cairo_dock_add (G_GNUC_UNUSED GtkButton *button, gpointer *data)
 
 	gtk_list_store_set (GTK_LIST_STORE (pModel), &iter,
 		CAIRO_DOCK_MODEL_ACTIVE, TRUE,
-		CAIRO_DOCK_MODEL_NAME, gtk_entry_get_text (GTK_ENTRY (pEntry)),
+		CAIRO_DOCK_MODEL_NAME, gtk_entry_buffer_get_text (gtk_entry_get_buffer (GTK_ENTRY (pEntry))),
 		CAIRO_DOCK_MODEL_ORDER, gtk_tree_model_iter_n_children (pModel, NULL) - 1, -1);
 
 	GtkTreeSelection *pSelection = gtk_tree_view_get_selection (pTreeView);
@@ -224,7 +224,7 @@ static void _cairo_dock_remove (G_GNUC_UNUSED GtkButton *button, gpointer *data)
 	gtk_list_store_remove (GTK_LIST_STORE (pModel), &iter);
 	gtk_tree_model_foreach (GTK_TREE_MODEL (pModel), (GtkTreeModelForeachFunc) _cairo_dock_decrease_order_if_greater, &iOrder);
 
-	gtk_entry_set_text (GTK_ENTRY (pEntry), cValue);
+	gtk_entry_buffer_set_text (gtk_entry_get_buffer (GTK_ENTRY (pEntry)), cValue);
 	g_free (cValue);
 }
 
@@ -315,8 +315,8 @@ static inline void _set_preview_image (const gchar *cPreviewFilePath, GtkImage *
 	requisition.height = CAIRO_DOCK_PREVIEW_HEIGHT;
 	
 	int scale = 1;
-	GdkWindow* gdkwindow = g_pMainDock ? gldi_container_get_gdk_window (CAIRO_CONTAINER (g_pMainDock)) : NULL;
-	if (gdkwindow) scale = gdk_window_get_scale_factor (gdkwindow);
+	GdkSurface* gdkwindow = g_pMainDock ? gldi_container_get_gdk_window (CAIRO_CONTAINER (g_pMainDock)) : NULL;
+	if (gdkwindow) scale = gdk_surface_get_scale_factor (gdkwindow);
 
 	GdkPixbuf *pPreviewPixbuf = cairo_dock_load_gdk_pixbuf_with_max_size (cPreviewFilePath,
 		CAIRO_DOCK_PREVIEW_WIDTH * scale, CAIRO_DOCK_PREVIEW_HEIGHT * scale);
@@ -328,12 +328,10 @@ static inline void _set_preview_image (const gchar *cPreviewFilePath, GtkImage *
 			1,
 			1);
 	}
-	else if (pPreviewImageFrame) // We have an image, display border.
-		gtk_frame_set_shadow_type (GTK_FRAME (pPreviewImageFrame), GTK_SHADOW_ETCHED_IN);
-
-	cairo_surface_t *surface = gdk_cairo_surface_create_from_pixbuf (pPreviewPixbuf, scale, NULL);
-	gtk_image_set_from_surface (pPreviewImage, surface);
-	cairo_surface_destroy (surface);
+	
+	GdkTexture *texture = gdk_texture_new_for_pixbuf (pPreviewPixbuf); //!! TODO: no support for scale ?? or is it automatic?
+	gtk_image_set_from_paintable (pPreviewImage, GDK_PAINTABLE (texture));
+	g_object_unref (texture);
 	g_object_unref (pPreviewPixbuf);
 }
 
@@ -411,7 +409,7 @@ static void _cairo_dock_selection_changed (GtkTreeModel *model, GtkTreeIter iter
 	GtkWidget *pImageFrame = data[7];
 	
 	gtk_label_set_justify (GTK_LABEL (pDescriptionLabel), GTK_JUSTIFY_FILL);
-	gtk_label_set_line_wrap (pDescriptionLabel, TRUE);
+	gtk_label_set_wrap (pDescriptionLabel, TRUE);
 	
 	// get the info of this theme.
 	gchar *cDescriptionFilePath = NULL, *cPreviewFilePath = NULL, *cName = NULL, *cAuthor = NULL;
@@ -497,10 +495,6 @@ static void _cairo_dock_selection_changed (GtkTreeModel *model, GtkTreeIter iter
 			gtk_label_set_markup (pDescriptionLabel, NULL);
 	}
 
-	// Hide image frame until we display the image (which can fail).
-	if (pImageFrame)
-		gtk_frame_set_shadow_type (GTK_FRAME (pImageFrame), GTK_SHADOW_NONE);
-
 	// get or fill the preview image.
 	if (cPreviewFilePath != NULL)
 	{
@@ -515,7 +509,7 @@ static void _cairo_dock_selection_changed (GtkTreeModel *model, GtkTreeIter iter
 			|| (strncmp (cPreviewFilePath, "https://", 8) == 0) ) // fichier distant.
 		{
 			cd_debug ("fichier preview distant (%s)", cPreviewFilePath);
-			gtk_image_set_from_pixbuf (pPreviewImage, NULL);  // set blank image while downloading.
+			gtk_image_set_from_paintable (pPreviewImage, NULL);  // set blank image while downloading.
 			
 			pTask = cairo_dock_download_file_async (cPreviewFilePath, NULL, (GFunc) _on_got_preview_file, data);  // NULL <=> as a temporary file
 			g_object_set_data (G_OBJECT (pPreviewImage), "cd-task", pTask);
@@ -722,7 +716,7 @@ static void _cairo_dock_select_one_item_in_control_combo_selective (GtkComboBox 
 	
 	g_list_free (children);
 }
-
+/* -- not supported anymore
 static void _cairo_dock_show_image_preview (GtkFileChooser *pFileChooser, GtkImage *pPreviewImage)
 {
 	gchar *cFileName = gtk_file_chooser_get_preview_filename (pFileChooser);
@@ -742,7 +736,7 @@ static void _cairo_dock_show_image_preview (GtkFileChooser *pFileChooser, GtkIma
 	}
 	else // could not load pixbuf, cFileName is not an image file (e.g. directory, text file, etc.)
 		gtk_file_chooser_set_preview_widget_active (pFileChooser, FALSE);
-}
+}*/
 static void _cairo_dock_pick_a_file (G_GNUC_UNUSED GtkButton *button, gpointer *data)
 {
 	GtkEntry *pEntry = data[0];
@@ -798,11 +792,11 @@ static void _cairo_dock_pick_a_file (G_GNUC_UNUSED GtkButton *button, gpointer *
 		gtk_file_filter_add_pixbuf_formats (pFilter);
 		gtk_file_chooser_add_filter (GTK_FILE_CHOOSER (pFileChooserDialog), pFilter);
 
-		// a preview
+/*		// a preview
 		GtkWidget *pPreviewImage = gtk_image_new ();
 		gtk_file_chooser_set_preview_widget (GTK_FILE_CHOOSER (pFileChooserDialog), pPreviewImage);
 		g_signal_connect (GTK_FILE_CHOOSER (pFileChooserDialog), "update-preview",
-			G_CALLBACK (_cairo_dock_show_image_preview), pPreviewImage);
+			G_CALLBACK (_cairo_dock_show_image_preview), pPreviewImage); */
 	}
 
 	gtk_widget_show (pFileChooserDialog);
